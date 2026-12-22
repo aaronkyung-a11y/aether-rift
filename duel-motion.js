@@ -97,7 +97,7 @@ export function stepRival(d,dt,worldTime,player,fx,sig,pan,onBlock){
  repel(m.position,1.28);
  m.rotation.y+=rad(p.yaw-m.rotation.y)*(1-Math.exp(-dt*24));
  r.v.copy(m.position).sub(prev).multiplyScalar(1/dt).clampLength(0,60);
- if(!r.dashing&&(f&BOOST))r.boostKick=1;
+ if(!r.dashing&&(f&BOOST)){r.boostKick=1;audio.sfx('jet',pan)}
  r.boostKick=Math.max(0,r.boostKick-dt/.38);r.thrust=Math.max(0,r.thrust-dt*7);
  r.dashing=!!(f&BOOST);r.strafe=p.a/100;r.firing=!!(f&FIRE);r.charge=p.d/100;
  r.parry=+(!!(f&PARRY));r.fort=+(!!(f&FORT));r.ult=+(!!(f&ULT));r.side=+(!!(f&SIDE));r.hot=+(!!(f&HOT));r.chain=f>>9&3;
@@ -112,6 +112,6 @@ export function stepRival(d,dt,worldTime,player,fx,sig,pan,onBlock){
  // Use the interpolated movement seen here, independent of packet cadence.
  const stance=combatMotion(m,d.id,r,dt,prev);
  u.actuate(worldTime,thrust,stance,airy);
- if(r.cut&&!sweep(r.cut,dt,m,[],fx,d.rival.tint,null,audio.sfx))r.cut=null;
+ if(r.cut&&!sweep(r.cut,dt,m,[],fx,d.rival.tint,null,key=>audio.sfx(key,pan)))r.cut=null;
  if(r.dashing||r.slash>.17||r.side>0)for(const jet of u.thrusters)fx.exhaust(jet.getWorldPosition(V()),r.v,d.rival.tint);
 }

@@ -15,11 +15,47 @@ const pulse=(t,up,hold,end)=>ramp(t,0,up)*(1-ramp(t,hold,end));
 const mix=(a,b,w)=>a+(b-a)*w;
 const follow=(a,b,dt,k)=>mix(a,b,1-exp(-dt*k));
 const clamp=(x,r)=>Math.max(-r,Math.min(r,x));
+// Each mount has a quick hydraulic slide and a slower shock transmitted
+// to the shoulder. Solve a damped spring analytically in quadrature so
+// overlapping rounds add without restarting a clip or depending on FPS.
+function spring(decay,frequency,limit,lead=0){
+ const peak=Math.atan(frequency/decay)/frequency;
+ const gain=exp(decay*(peak-lead))/sin(frequency*peak);
+ return {decay,frequency,limit,x:0,y:0,dx:gain*sin(frequency*lead),dy:gain*cos(frequency*lead)};
+}
+function carriage(type){
+ // The first 4 ms of travel are already visible on the discharge frame.
+ if(type===1)return {slide:spring(15,18,.89,.004),shock:spring(10,11,.95)};
+ if(type===4)return {slide:spring(28,32,.324,.004),shock:spring(21,21,.36)};
+ return {slide:spring(19,22,.59,.004),shock:spring(13,15,.62)};
+}
+function settle(a,dt){
+ if(!a.x&&!a.y)return;
+ const x=a.x,y=a.y,t=dt*a.frequency,e=exp(-a.decay*dt);
+ const c=e*cos(t),s=e*sin(t);
+ a.x=clamp(x*c+y*s,a.limit);
+ a.y=y*c-x*s;
+ if(Math.abs(a.x)+Math.abs(a.y)<.00005)a.x=a.y=0;
+}
+function discharge(u,q,i,force){
+ const {slide,shock}=q.mounts[i],before=slide.x;
+ slide.x=clamp(before+force*slide.dx,slide.limit);
+ slide.y=clamp(slide.y+force*slide.dy,slide.limit*slide.dy);
+ shock.y=clamp(shock.y+force*shock.dy,shock.limit*shock.dy);
+ // Fire can occur after the pose pass. Move the actual bore and attached
+ // muzzle together now, then reconstruct from rest on the next pass.
+ u.hardware[i].translateZ(before-slide.x);
+}
+export function podLaunch(unit,side){
+ const u=unit.userData;
+ if(u.type===5)discharge(u,rig(unit),side<0?0:1,.222);
+}
 function rig(unit){
  let q=clips.get(unit);
  if(q)return q;
  const u=unit.userData;
- q={t:0,primary:9,skill:9,volley:9,counter:9,left:9,right:9,power:1,sign:1,
+ q={t:0,primary:9,skill:9,volley:9,counter:9,sign:1,
+    mounts:[1,4,5].includes(u.type)?[carriage(u.type),carriage(u.type)]:null,
     bore:new Vector3(),offset:new Vector3(),aimVec:new Vector3(),
     grip:[u.weaponL,u.weapon].map(h=>h?.position.clone()),
     hand:[u.weaponL,u.weapon].map(h=>h?.quaternion.clone()),home:u.hardware?.map(h=>h?.position.clone()),
@@ -33,8 +69,14 @@ export function strike(unit,kind,side=1,weight=1){
  const q=rig(unit);
  if(kind==='primary'||kind==='skill'||kind==='counter'){q.linked=false;q.incline=0}
  if(kind==='primary'){
-   q.sign=side<0?-1:1;q.power=sat(weight);
-   q[side<0?'left':'right']=0;
+   q.sign=side<0?-1:1;
+   const u=unit.userData,i=side<0?0:1;
+   if(u.type===1)discharge(u,q,i,q.barrage?.426:.238+.566*sat(weight)**2);
+   if(u.type===4)discharge(u,q,i,.294);
+ }
+ if(unit.userData.type===5&&(kind==='primary'||kind==='skill')){
+   const force=kind==='skill'?.506:.343;
+   for(let i=0;i<2;i++)discharge(unit.userData,q,i,force);
  }
  if(kind==='primary'||kind==='skill'||kind==='volley'||kind==='counter')q[kind]=0;
 }
@@ -104,7 +146,8 @@ function recoil(u,q,damping=1){
 
 function advance(q,dt){
  q.hitTime+=dt;q.t+=dt;q.primary+=dt;q.skill+=dt;q.volley+=dt;q.counter+=dt;
- q.left+=dt;q.right+=dt;q.release+=dt;
+ q.release+=dt;
+ if(q.mounts)for(const m of q.mounts){settle(m.slide,dt);settle(m.shock,dt)}
 }
 function arm(a,x,y,z,ex,ey=0,ez=0){
  a.rotation.set(x,y,z);
@@ -323,28 +366,28 @@ function sights(u,q,s,i,weight,handheld){
 }
 function kael(u,q,s,dt){
  const ultim=s.ult>0,fort=s.fort>0;
- const charge=sat(s.charge||0),force=.48+.52*q.power;
+ const charge=sat(s.charge||0);
+ q.barrage=ultim;
  const lock=pulse(q.volley,.12,.4,.87);
- // Lock the carriage during a barrage. Only a deliberate charged shot
- // transfers a heavy recoil stroke through the chassis.
- const shot=pulse(q.primary,.052,.08,.385);
- const kick=shot*(ultim?.047:.07+.56*q.power*q.power);
+ // The barrage locks the shoulders but keeps each rail free to slide.
+ const left=q.mounts[0].shock.x,right=q.mounts[1].shock.x;
+ const kick=(left+right)*(ultim?.19:.81),twist=(right-left)*(ultim?.04:.102);
  const braced=ultim||fort||s.firing||q.primary<.29;
  q.hold=follow(q.hold,Math.max(braced?1:0,Math.sqrt(charge),lock),dt,braced?16:7);
  const w=q.hold,impact=kick+.33*lock;
  brace(u,w,.43,.35,1);
  u.body.position.z=-.34*impact;
  u.body.position.y-=.069*impact;
- u.torso.rotation.set(.198*w-.32*impact+.065*lock,0,0);
- u.neck.rotation.set(-.16*w+.19*impact,0,0);
+ u.torso.rotation.set(.198*w-.32*impact+.065*lock,twist,-.43*twist);
+ u.neck.rotation.set(-.16*w+.19*impact,-.78*twist,.26*twist);
  for(let i=0;i<2;i++){
    const d=i?1:-1,a=u.arms[i];
-   const slide=pulse(i?q.right:q.left,.032,.052,.24)*force;
+   const slide=q.mounts[i].slide.x;
    arm(a,mix(a.rotation.x,i?-.94:-.66,w)+.26*impact,-d*.31*w,
      d*(.161+.35*w+.04*slide),-.11-.78*w+.29*impact,d*.23*w);
    u.wings[i].rotation.set(-.198*w+.14*impact,-d*.044*w,d*(.12-.31*w+.08*impact));
    const rail=u.hardware[i];
-   rail.position.copy(q.home[i]);rail.position.z-=(ultim?.32:.52)*slide+.09*impact;
+   rail.position.copy(q.home[i]);
    rail.position.y+=.19*w;
    rail.rotation.set(0,-d*.031*w,0);
  }
@@ -353,7 +396,7 @@ function kael(u,q,s,dt){
 function rhea(u,q,s,dt){
  const hot=s.hot>0,ult=s.ult>0;
  // Hold through taps, ordinary frame jitter and the short gap between
- // hands. No per-round displacement of the spine, head or wing banks.
+ // hands. Keep the pitch stable while each shoulder absorbs its own burst.
  const braced=!hot&&(s.firing||q.primary<.24||ult);
  q.aim=follow(q.aim,braced?1:0,dt,braced?22:7.7);
  const aim=q.aim,spread=pulse(q.volley,.09,.26,.58),dodge=pulse(q.skill,.072,.174,.39);
@@ -362,21 +405,19 @@ function rhea(u,q,s,dt){
  q.rotor=(q.rotor+dt*(ult?23:17)*aim)%(2*PI);
  u.body.position.x=mix(u.body.position.x,-dir*.32,dodge);
  u.body.rotation.z=q.bank+dir*.37*dodge;
- u.torso.rotation.set(.106*aim-.19*spread+.215*dodge,-.4*dir*dodge,0);
- u.neck.rotation.set(-.082*aim,.34*dir*dodge,-.18*dir*dodge);
+ const twist=.142*(q.mounts[1].shock.x-q.mounts[0].shock.x)*(1-dodge);
+ u.torso.rotation.set(.106*aim-.19*spread+.215*dodge,-.4*dir*dodge+twist,-.43*twist);
+ u.neck.rotation.set(-.082*aim,.34*dir*dodge-.84*twist,-.18*dir*dodge+.34*twist);
  brace(u,Math.max(aim*.56,spread),.25,.29);
  for(let i=0;i<2;i++){
-   const d=i?1:-1,a=u.arms[i],age=i?q.right:q.left;
-   // Fast telescoping travel. A small delayed follow-through is absorbed
-   // by elbow flexion. Neither impulse is restarted by the other weapon.
-   const slide=pulse(age,.019,.028,.103),flex=pulse(age,.036,.047,.118);
+   const d=i?1:-1,a=u.arms[i],flex=q.mounts[i].shock.x*5.7;
    const raised=-.25-.84*aim+.12*dodge+.037*flex-.23*spread;
    arm(a,raised,-d*(.13*aim+.24*spread),d*(.18+.153*aim+.43*vent+.39*spread),
        .21+.77*aim-.047*flex,-d*.17*aim,d*.22*vent);
    u.wings[i].rotation.set(.32*vent,d*(.22*aim-.34*vent),
      d*(-.18*aim+.55*vent+.38*spread)-.37*dir*dodge);
    u.hardware[i].rotation.z=d*q.rotor;
-   u.hardware[i].position.copy(q.home[i]);u.hardware[i].position.z-=.139*slide;
+   u.hardware[i].position.copy(q.home[i]);
    const gun=i?u.weapon:u.weaponL;
    gun.quaternion.copy(q.hand[i]);gun.position.copy(q.grip[i]);
  }
@@ -388,9 +429,11 @@ function sol(u,q,s,dt){
  q.hold=follow(q.hold,Math.max(salvo,laser,ult?1:q.primary<.396?.74:0),dt,11);
  const deploy=q.hold;
  u.body.position.y+=.12*deploy-.09*laser;
- u.body.position.z-=.014*beam+.18*laser;
- u.torso.rotation.set(-.125*deploy+.022*beam,-.042*deploy*sin(q.t*4),0);
- u.neck.rotation.set(.10*deploy-.014*beam,.037*deploy*sin(q.t*4),0);
+ const left=q.mounts[0].shock.x,right=q.mounts[1].shock.x;
+ const kick=.5*(left+right),twist=.18*(right-left);
+ u.body.position.z-=.16*kick+.18*laser;
+ u.torso.rotation.set(-.125*deploy-.174*kick,-.042*deploy*sin(q.t*4)+twist,-.53*twist);
+ u.neck.rotation.set(.10*deploy+.12*kick,.037*deploy*sin(q.t*4)-.79*twist,.31*twist);
  brace(u,laser,.34,.32);
  for(let i=0;i<2;i++){
    const d=i?1:-1,w=u.wings[i],pod=u.hardware[i],lag=sin(q.t*4+d*.63);
@@ -400,7 +443,7 @@ function sol(u,q,s,dt){
    pod.position.copy(q.home[i]);
    pod.position.x+=d*(.83*deploy+.49*salvo+.066*beam-.37*laser);
    pod.position.y+=deploy*(.53+.28*lag)+.49*salvo-.056*beam;
-   pod.position.z+=deploy*(1.16+.24*cos(q.t*3+d))-.185*beam-.32*laser;
+   pod.position.z+=deploy*(1.16+.24*cos(q.t*3+d))-.19*laser;
    pod.rotation.set(-.22*deploy+.035*beam,-d*(.33*deploy+.19*laser),d*(.42*deploy+.23*lag*deploy-.18*laser));
  }
  q.sight=Math.max(deploy,laser);
@@ -436,7 +479,12 @@ export function combatMotion(unit,index,s,dt,previous){
  }else plantGait(u,g,control);
  // Resolve both rails after suspension and arm travel, so the barrel
  // axes still converge even while the heavy frame is compressing.
- if(index!==0)for(let i=0;i<2;i++)sights(u,q,s,i,q.sight,index===2);
+ if(index!==0)for(let i=0;i<2;i++){
+   sights(u,q,s,i,q.sight,index===2);
+   // Slide along the solved bore, including when elevated or traversing.
+   const travel=q.mounts[i].slide.x;
+   if(travel)u.hardware[i].translateZ(-travel);
+ }
  recoil(u,q,s.fort>0?.42:s.ult>0?.64:1);
  return index===2?q.aim:index===0?s.thrust:q.hold;
 }

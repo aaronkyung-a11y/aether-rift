@@ -1,0 +1,101 @@
+#guide .rangeLinks{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#guide .rangeLinks button,#guide #trainLyra,#guide #openImpact{
+ display:flex;justify-content:center;align-items:center;gap:6px;padding:0 12px;
+ white-space:nowrap;min-height:39px;grid-column:auto;font-weight:850;font-size:14px;
+ background:#0e1d2b;border:1px solid #618397;border-radius:3px;box-shadow:none;color:#d5e7f3
+}
+#guide #rangeOpen,#guide #soundOpen{background:linear-gradient(112deg,#ffb45f,#ff8038);border-color:#ffc383;color:#251709}
+#guide #soundOpen{background:linear-gradient(112deg,#bcf8ff,#72d9ec);border-color:#c0f5ff}
+#guide #rangeOpen svg,#guide #soundOpen svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8}
+#guide .rangeLinks .shortcut,#guide .rangeLinks button:focus-visible{outline:2px solid #fff;outline-offset:1px}
+#guide .rangeLinks button:hover{filter:brightness(1.12)}
+@media(max-height:490px),(max-width:810px){
+ #guide .rangeLinks button,#guide #openImpact,#guide #trainLyra{padding:0 7px;min-height:34px;font-size:12px}
+}
+#practiceView{
+ --px:max(3.2%,env(safe-area-inset-left),env(safe-area-inset-right));
+ --py:max(calc(var(--sh)*.04),env(safe-area-inset-top),env(safe-area-inset-bottom));
+ --bh:clamp(36px,calc(42 * var(--thumb)),56px);
+ position:absolute;inset:0;z-index:28;display:flex;flex-direction:column;padding:var(--py) var(--px);
+ background:linear-gradient(180deg,#050c18ab,transparent 23%,transparent 70%,#030d1cbd),linear-gradient(270deg,#050d1b87,transparent 29%);
+ color:#f4faff;font-size:clamp(12px,calc(var(--thumb) * 15),19px);touch-action:none;user-select:none
+}
+#practiceView header,#practiceGuns footer,.prTabs,.resultLine,.presets{display:flex;align-items:center;gap:.48em}
+#practiceView header{z-index:1}
+#practiceView button{
+ display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;gap:.45em;
+ height:var(--bh);min-width:var(--bh);padding:0 1.18em;border:1px solid #b0dafa73;border-radius:3px;
+ font-weight:800;font-size:1em;color:#f1f9ff;background:#061525de;touch-action:manipulation
+}
+#practiceView button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#practiceView button:not(:disabled):hover{filter:brightness(1.19)}
+#practiceView button:not(:disabled):active{transform:scale(.97)}
+#practiceView button[aria-pressed=true]{background:#c1f5ff;color:#092337;border-color:#e0ffff;box-shadow:inset 0 -3px #60defc}
+#practiceView .trigger{background:linear-gradient(108deg,#ffbb70,#ff7935);color:#251407;border-color:#ffc883;font-weight:900}
+#practiceAudio{margin-left:auto}
+#practiceView #practiceExit{padding:0}
+#practiceView button svg{width:1.38em;height:1.38em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#practiceView small{color:#ffb974;font:bold .76em/1.2 Arial;letter-spacing:.15em}
+#practiceView h2{margin:.18em 0 .28em;font-weight:900;line-height:1.18;letter-spacing:-.04em;font-size:1.72em}
+#practiceGuns{flex:1;display:flex;align-items:flex-end;flex-direction:column;justify-content:space-between;min-height:0}
+#practiceGuns aside{margin-top:calc(var(--sh)*.055);text-align:right;text-shadow:0 1px 6px #061323,0 0 10px #061323}
+#practiceGuns .roundRead{margin:.25em 0;color:#e1f9ff}
+#roundsFired{font:italic 900 3.4em/.95 Arial;color:white;letter-spacing:-.045em}
+#practiceGuns aside span{font-weight:700;font-size:.95em}
+#practiceGuns .heatTrack{margin:.78em 0 .35em auto;width:100%;height:4px;background:#91bdd36b}
+#rangeHeat{display:block;width:100%;height:100%;background:#ff994c;transform-origin:left;transform:scaleX(0)}
+#practiceGuns footer{width:100%}
+#practiceView #rangeZoom{margin-right:auto}
+#practiceView #rangeFire{touch-action:none;min-width:10em;height:calc(var(--bh)*1.2);-webkit-touch-callout:none}
+#practiceEars{
+ position:absolute;inset:0;padding:calc(var(--py) + var(--bh)) var(--px) var(--py);
+ display:grid;align-items:center;justify-content:center;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,26em) minmax(0,26em);gap:min(9%,7em);
+ background:radial-gradient(ellipse at 70% 53%,#13435f9c,transparent 48%),linear-gradient(115deg,#060e1bf7,#071524f0),#06101c;
+ overflow:hidden
+}
+.earPanel{min-height:0;min-width:0}
+.earPanel p{margin:.44em 0 1.35em;line-height:1.55;color:#b0cbe0;font-size:.94em;word-break:keep-all}
+.presets{margin-top:.46em;gap:.32em}
+#practiceEars .presets button{padding:0 .28em;flex:1;min-width:0}
+.resultLine{border-top:1px solid #6ca3c54f;margin-top:1.05em;padding-top:.65em;justify-content:space-between}
+.resultLine b{margin-left:.34em;font:800 1.36em/1 Arial;color:#92edff}
+#practiceView #hearReset{border:0;font-size:.9em;color:#c1d7e9;height:2.24em;background:transparent;padding:0}
+.radarPanel{display:flex;align-items:center;flex-direction:column;gap:1em}
+#hearResult{font-weight:850;font-size:1.1em;line-height:1.3;text-align:center}
+.soundRadar{
+ width:min(100%,calc(var(--sh)*.55),20em);aspect-ratio:1;border:1px solid #82d1ec54;border-radius:50%;position:relative;
+ display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);place-items:center;
+ background:radial-gradient(circle,transparent 0 24%,#8ad9f835 24.4%,transparent 25% 47%,#8ad9f835 47.4%,transparent 48%),
+ linear-gradient(90deg,transparent 49.75%,#79e3ff47 49.9% 50.1%,transparent 50.25%),
+ linear-gradient(transparent 49.75%,#79e3ff47 49.9% 50.1%,transparent 50.25%),#091a2c70
+}
+.soundRadar svg{width:53%;fill:#b6f5ff;grid-area:2/2;filter:drop-shadow(0 0 9px #39dfff66)}
+#practiceView .soundRadar button{width:5.5em;padding:0;background:#0e263c;border-color:#89e3ff;position:relative}
+#earDir0{grid-area:1/2;bottom:24%}#earDir1{grid-area:2/3;left:24%}
+#earDir2{grid-area:3/2;top:24%}#earDir3{grid-area:2/1;right:24%}
+#practiceView .soundRadar button:disabled{color:#a5bdd0;border-color:#547288;cursor:default}
+#practiceView .soundRadar .match:disabled{background:#8bf4d9;border-color:#b1ffde;color:#123831}
+#practiceView .soundRadar .miss:disabled{background:#693541;border-color:#ff7585;color:#fff}
+#practiceView #hearCue{min-width:11em}
+@media(max-height:510px),(max-width:850px){
+ #practiceView{--py:max(calc(var(--sh)*.031),env(safe-area-inset-top),env(safe-area-inset-bottom));--bh:clamp(32px,calc(var(--sh)*.103),43px)}
+ #practiceEars{gap:7%;grid-template-columns:46% 47%}
+ #practiceView button{padding:0 .85em}
+ #practiceView h2{font-size:1.48em}
+ .earPanel p{margin:.2em 0 .6em;line-height:1.34}
+ .resultLine{margin-top:.5em;padding-top:.36em}
+ .soundRadar{width:min(calc(var(--sh)*.49),79%)}
+ .radarPanel{gap:.65em}
+ #practiceGuns aside{margin-top:calc(var(--sh)*.04)}
+ #roundsFired{font-size:2.72em}
+}
+@media(max-height:330px),(max-width:540px){
+ #practiceView{font-size:11px;--bh:31px}
+ #practiceView button{padding:0 .65em}
+ #practiceView #rangeFire{min-width:0}
+ #practiceGuns aside{margin-top:1em}
+ #practiceView small,.earPanel p{display:none}
+ .presets{margin-top:.28em}
+ .soundRadar{width:min(calc(var(--sh)*.46),71%)}
+ .radarPanel{gap:.51em}
+}
