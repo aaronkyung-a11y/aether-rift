@@ -2,7 +2,9 @@
 (() => {
   'use strict';
   const display = matchMedia('(display-mode: standalone)');
-  const inApp = () => display.matches || navigator.standalone === true;
+  const fullscreen = matchMedia('(display-mode: fullscreen)');
+  const standalone = () => display.matches || navigator.standalone === true;
+  const inApp = () => standalone() || fullscreen.matches;
   const base = new URL('./', location.href);
   const reminderKey = 'rift-install-remind-after';
   const installedKey = 'rift-install-confirmed';
@@ -23,13 +25,14 @@
       else localStorage.removeItem(installedKey);
     } catch {}
   }
-  if (inApp()) rememberInstall(true);
+  // Browser fullscreen can be temporary. Don't record it as an installation.
+  if (standalone()) rememberInstall(true);
   function postpone() {
     quiet = true;
     try { localStorage.setItem(reminderKey, String(Date.now() + week)); } catch {}
   }
   window.addEventListener('beforeinstallprompt', event => {
-    if (inApp()) return;
+    if (standalone() || (fullscreen.matches && !document.fullscreenElement)) return;
     event.preventDefault();
     installed = false;
     if (previouslyInstalled) rememberInstall(false);
@@ -43,6 +46,7 @@
     update();
   });
   display.addEventListener?.('change', () => update());
+  fullscreen.addEventListener?.('change', () => update());
 
   // Let the browser finish fetching the boot video and the initial view first.
   if (isSecureContext && 'serviceWorker' in navigator) {

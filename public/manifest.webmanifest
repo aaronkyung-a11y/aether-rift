@@ -6,7 +6,7 @@
   "short_name": "Aether Rift",
   "description": "네 명의 파일럿과 함께하는 3D 메카 전투. 혼자 작전을 수행하거나 온라인 1대1 대결에 도전하세요.",
   "lang": "ko",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#060b12",
   "theme_color": "#0a101b",

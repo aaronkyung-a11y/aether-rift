@@ -2,6 +2,8 @@
 // A local rotation works before the first tap and in embedded browsers where
 // the native fullscreen or orientation APIs may be unavailable.
 const game=document.getElementById('game');
+// Manifest fullscreen has no DOM fullscreenElement to request or release.
+export const fullWindow=matchMedia('(display-mode: fullscreen)');
 const tactile=matchMedia('(pointer:coarse)').matches||globalThis.navigator?.maxTouchPoints>0;
 const phone=()=>!!tactile||Math.min(innerWidth,innerHeight)<570;
 let entered=false,autoFull=false,locked=false,pending=0;
@@ -30,7 +32,7 @@ export async function enterField(){
  measure();
  if(!phone()||!tactile)return;
  const el=document.documentElement;
- if(!document.fullscreenElement&&document.fullscreenEnabled&&el.requestFullscreen){
+ if(!fullWindow.matches&&!document.fullscreenElement&&document.fullscreenEnabled&&el.requestFullscreen){
    try{await el.requestFullscreen({navigationUI:'hide'});autoFull=true}catch{}
  }
  if(!entered){releaseDisplay();return}

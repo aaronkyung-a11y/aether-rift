@@ -6,7 +6,7 @@ import {runInNewContext} from 'node:vm';
 const script=readFileSync(new URL('../public/pwa.js',import.meta.url),'utf8');
 const day=86400000,base='https://game.example/rift/';
 
-function page({storage=new Map(),time=day,standalone=false,embedded=false,ua='Chrome/',ios=false}={}){
+function page({storage=new Map(),time=day,standalone=false,fullscreen=false,embedded=false,ua='Chrome/',ios=false}={}){
   const nodes={},observers=[];
   class Element {
     listeners={};hidden=false;inert=false;
@@ -49,7 +49,10 @@ function page({storage=new Map(),time=day,standalone=false,embedded=false,ua='Ch
   };
   const navigator={userAgent:ua,standalone:ios};
   media.matches=standalone;
-  runInNewContext(script,{window,document,localStorage,navigator,matchMedia:()=>media,
+  const full=new Element();
+  full.matches=fullscreen;
+  const matchMedia=query=>({'(display-mode: standalone)':media,'(display-mode: fullscreen)':full})[query];
+  runInNewContext(script,{window,document,localStorage,navigator,matchMedia,
     URL,Date:{now:()=>time},location:{href:base+'?test=1#play/lyra'},isSecureContext:true,
     self:window,top:embedded?{}:window,MutationObserver});
   function bind(){document.emit('DOMContentLoaded')}
@@ -62,7 +65,7 @@ function page({storage=new Map(),time=day,standalone=false,embedded=false,ua='Ch
     window.emit('beforeinstallprompt',{preventDefault(){captured=true},prompt,userChoice});
     return captured
   }
-  return {nodes,window,media,document,navigator,notify,bind,reveal,title,offer}
+  return {nodes,window,media,full,document,navigator,notify,bind,reveal,title,offer}
 }
 {
   const {nodes:n,document,bind,reveal,notify,offer,window}=page();
@@ -120,11 +123,24 @@ function page({storage=new Map(),time=day,standalone=false,embedded=false,ua='Ch
   const later=page({storage,time:101*day});later.title();
   assert.equal(later.nodes.installBanner.hidden,false)
 }
-for(const options of [{standalone:true},{ios:true},{installed:true}]){
+for(const options of [{fullscreen:true},{standalone:true},{ios:true},{installed:true}]){
   const p=page(options);
   if(options.installed)p.window.emit('appinstalled');
   p.title();
   assert.ok(p.nodes.installApp.hidden&&p.nodes.installBanner.hidden)
+}
+{
+  const storage=new Map(),p=page({fullscreen:true,storage});p.title();
+  assert.equal(p.offer(()=>{}),false);
+  assert.ok(p.nodes.installApp.hidden&&p.nodes.installBanner.hidden);
+  const tab=page({storage});tab.title();
+  assert.equal(tab.nodes.installBanner.hidden,false,'a fullscreen window alone is not proof of installation');
+  tab.document.fullscreenElement=tab.nodes.game;
+  tab.full.matches=true;tab.full.emit('change');
+  assert.ok(tab.nodes.installApp.hidden&&tab.nodes.installBanner.hidden);
+  tab.document.fullscreenElement=null;
+  tab.full.matches=false;tab.full.emit('change');
+  assert.ok(!tab.nodes.installApp.hidden&&!tab.nodes.installBanner.hidden);
 }
 {
   const p=page();p.title();
@@ -183,4 +199,22 @@ for(const options of [{standalone:true},{ios:true},{installed:true}]){
   n.game.classes.delete('playing');p.notify(n.game);
   assert.ok(n.installBanner.hidden&&!n.installApp.hidden,'manual install remains available on return')
 }
-console.log('PWA title invitation, dismissal, standalone, native gesture, install guide and clipboard passed');
+{
+  const viewport=readFileSync(new URL('../public/viewport.js',import.meta.url),'utf8');
+  for(const fullscreen of [true,false]){
+    let requests=0,exits=0;
+    const game={classList:{toggle(){}},style:{setProperty(){}}};
+    const document={getElementById:()=>game,fullscreenEnabled:true,fullscreenElement:null,
+      documentElement:{async requestFullscreen({navigationUI}){
+        assert.equal(navigationUI,'hide');requests++;document.fullscreenElement=this
+      }},
+      async exitFullscreen(){exits++;document.fullscreenElement=null}};
+    const field=runInNewContext(viewport.replaceAll('export ','')+'\n;({enterField,exitField})',{
+      document,innerWidth:890,innerHeight:390,screen:{},
+      matchMedia:q=>({matches:q==='(pointer:coarse)'||fullscreen})
+    });
+    await field.enterField();field.exitField();
+    assert.equal(requests,fullscreen?0:1);assert.equal(exits,fullscreen?0:1);
+  }
+}
+console.log('PWA fullscreen launch, battle return, manual toggle, standalone, invitation and install guide passed');

@@ -54,7 +54,13 @@ async function check(root,dir,home){
    const res=await request(main?'?installed=1#training/lyra':name,main?'navigate':'cors');
    assert.equal(res?.status,200,name);
    const actual=Buffer.from(await res.arrayBuffer());
-   assert.ok(actual.equals(load(main?home:new URL(name,dir))),name)
+   assert.ok(actual.equals(load(main?home:new URL(name,dir))),name);
+   if(name==='manifest.webmanifest'){
+     const manifest=JSON.parse(actual);
+     assert.equal(manifest.display,'fullscreen');
+     assert.equal(manifest.orientation,'landscape');
+     for(const key of ['id','start_url','scope'])assert.equal(url(manifest[key]),root);
+   }
  }
  for(const name of ['aaronk.mp4','battle-score.mp3']){
    const chunk=await request(name,'cors',{Range:'bytes=12-202'});
