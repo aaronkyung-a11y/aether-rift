@@ -6,6 +6,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {Vector3} from '../public/three.module.js';
+import {createMech} from '../public/mech.js';
+import {combatMotion,groundEvents} from '../public/combat-motion.js';
 
 process.chdir(fileURLToPath(new URL('../public/',import.meta.url)));
 const harness=fs.readFileSync(new URL('./battle.mjs',import.meta.url),'utf8');
@@ -157,3 +159,43 @@ for(const hz of [60,90,144]){
  assert.ok(sim.hero.position.y<1,'return to street')
 }
 console.log('District 9 diagonal boost, reversal, aim and fire passed at 60/90/144 Hz');
+
+// Check the same articulated feet as the hangar on both sides. X must
+// change order, with one boot passing in front and one behind the hips.
+function crossover(id,hz,dir){
+ const dt=1/hz,frame=createMech([0,1,4,5][id]),u=frame.userData;
+ u.assemble(1);
+ const v=new Vector3(),aimPoint=new Vector3(0,4,30),goal=new Vector3();
+ const speed=sim.pilots[id].speed;
+ const state={v,aimPoint,strafe:0,thrust:0,slash:0,chain:0,ult:0,side:0,boostKick:0,dmg:0};
+ let last=0,pass=0,strikes=0;
+ for(let i=0;i<3.2*hz;i++){
+   const t=i*dt;
+   if(t<1.3)goal.set(dir*.66,0,0);
+   else if(t<1.9)goal.set(-dir,0,0);
+   else if(t<2.6)goal.set(-dir*Math.sqrt(.75),0,-.5);
+   else goal.set(0,0,0);
+   v.lerp(goal.multiplyScalar(speed),1-Math.exp(-10*dt));
+   state.strafe=-v.x/speed;
+   const old=frame.position.clone();frame.position.addScaledVector(v,dt);
+   combatMotion(frame,id,state,dt,old);frame.updateMatrixWorld(true);
+   const [a,b]=u.ankles.map(ankle=>ankle.getWorldPosition(new Vector3()));
+   const [k,l]=u.legs.map(leg=>leg.userData.knee.getWorldPosition(new Vector3()));
+   assert.ok(a.distanceTo(b)>.75&&k.distanceTo(l)>.72,'boots and knees clear on reversal');
+   assert.ok(Math.min(a.y,b.y)>.30,'feet above ground');
+   if(t<.09)assert.ok(a.x<b.x,'no crossover on a tap');
+   if(t>.45&&t<1.3){
+     assert.ok(dir*(a.z-b.z)>1.15,'trailing foot passes in front');
+     assert.ok(u.torso.getWorldDirection(new Vector3()).z>.99,'keep chest on target');
+     assert.ok(dir*u.body.rotation.y>.65,'hips turn toward travel');
+     const order=Math.sign(b.x-a.x);
+     if(last&&order!==last)pass++;
+     last=order;
+     if(groundEvents(frame).step)strikes++;
+   }
+ }
+ assert.ok(pass>=2&&strikes>=2,'sustained steps must alternate');
+ assert.ok(Math.abs(u.body.rotation.y)<.01,'neutral pelvis after stopping');
+}
+for(const id of [0,1,2,3])for(const hz of [30,90,144])for(const dir of [-1,1])crossover(id,hz,dir);
+console.log('Crossover, clearance, aiming, reversal and stop passed for all four frames at 30/90/144 Hz');

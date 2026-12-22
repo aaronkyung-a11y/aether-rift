@@ -119,7 +119,7 @@ function locomotion(unit,u,q,s,id,dt,previous){
  const speed=s.v?.length?.()||0,rate=[13.8,9.8,15.6,11.7][id];
  const height=clearance(unit,true),side=s.strafe||0,air=height>.001,burst=s.dashing||s.side>0||s.slash>0||speed>rate*1.25;
  const firing=s.ult>0,jet=burst||firing,hover=air||burst;
- const gait=sampleGait(unit,q,dt,previous,!hover,s.v);
+ const gait=sampleGait(unit,q,dt,previous,!hover,s.v,true);
  sampleLoad(unit,q,dt,previous,height,rate,id,s.dashing,s.side>0||s.slash>0||id===0&&s.ult>0);
  q.bank=follow(q.bank,hover?side*(burst?.34:.135):-gait.lean,dt,14);
  q.thrust=follow(q.thrust,jet?1:air?.46:0,dt,15);
