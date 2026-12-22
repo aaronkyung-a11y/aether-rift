@@ -21,27 +21,43 @@
   border-color:#ffad71ba;color:#ffba87
 }
 #menu #installApp:hover,#menu #installApp:focus-visible{background:#4b291bf0;border-color:#ffd6bc;color:#fff}
-@container rift-title (max-width:1080px){
+/* Keep the last tool on the right and the install banner below the full row,
+   including when a rotated phone needs a second row of controls. */
+#menu .tools{max-width:50%;flex-wrap:wrap;justify-content:flex-end}
+#menu .tool{flex-shrink:0}
+#menu #shareApp{padding:0 12px;white-space:nowrap;font-weight:700}
+#shareApp svg{color:#96f2ff}
+@container rift-title (max-width:1400px){
+  #shareApp span span{display:none}
+}
+@container rift-title (max-width:1250px){
   #menu .tools{gap:6px}
   #menu #mapOpen .mapCurrent{display:none}
-  #menu #installApp,#menu #mapOpen,#menu #help{gap:6px;padding:0 9px}
+  #menu #installApp,#menu #shareApp,#menu #mapOpen,#menu #help{gap:6px;padding:0 9px}
+}
+@container rift-title (max-width:1120px){
+  #menu #bayOpen span,#menu #help span{display:none}
+  #game #menu #help{padding:0}
 }
 @container rift-title (max-width:900px){
-  #menu #help span,#menu #mapOpen>span{display:none}
+  #menu #mapOpen>span{display:none}
   #menu #mapOpen svg{display:block}
-  #game #menu #mapOpen,#game #menu #help{padding:0}
+  #game #menu #mapOpen{padding:0}
   #menu .tool{font-size:12px;min-width:36px}
 }
-@container rift-title (max-width:780px){
-  #menu #bayOpen span{display:none}
+@container rift-title (max-width:860px){
+  #menu #installApp{padding:0}
+  #menu #installApp span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
   #game #menu .tools{gap:5px}
-  #menu #installApp{padding:0 8px;gap:5px}
+  #menu #shareApp{padding:0 7px;gap:5px}
+}
+@container rift-title (max-width:780px){
+  #game #menu #installApp:not([hidden])~#mapOpen>span{display:none}
+  #game #menu #installApp:not([hidden])~#mapOpen{padding:0}
 }
 @container rift-title (max-width:700px){
-  #menu #installApp{position:absolute;top:calc(100% + 6px);right:0}
-}
-@container rift-title (max-width:480px){
-  #menu .tools{width:46%;justify-content:flex-end;flex-wrap:wrap}
+  #menu #shareApp{padding:0}
+  #shareApp span{display:none}
 }
 @supports not (container-type:inline-size){
   #menu #installApp{position:absolute;top:calc(100% + 6px);right:0}
@@ -124,15 +140,8 @@
   #installBanner #installAccept{padding:0 10px}
 }
 @container rift-title (max-width:700px){
-  /* The manual install button ordinarily moves onto the second row here.
-     Keep it accessible as an icon in the first row while inviting. */
-  #installBanner{top:calc(100% + 52px)}
+  #installBanner{top:calc(100% + 6px)}
   #installBanner img{display:none}
-  #menu .tools:has(#installBanner:not([hidden])) #installApp{position:static;padding:0}
-  #menu .tools:has(#installBanner:not([hidden])) #installApp span{
-    position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden
-  }
-  #menu .tools:has(#installBanner:not([hidden])) #installBanner{top:calc(100% + 6px)}
 }
 @container rift-title (max-width:555px){
   #installBanner{gap:4px;padding:4px 6px}

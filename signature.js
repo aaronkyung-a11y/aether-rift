@@ -1,10 +1,12 @@
 // Pilot-specific, camera-aware energy effects. A shot lives in the world even
 // after its weapon, target, or camera changes direction.
+import {makeTracers} from './tracers.js';
 export function makeSignatures(T) {
+ const shots=makeTracers(falloff);
  const fx=[], glows=new Map();
  const pi=Math.PI, tau=pi*2, {sin,cos,min,max}=Math;
  const sat=x=>max(0,min(1,x)), ease=t=>1-(1-sat(t))**3;
- const life={crescent:.19,cross:.33,rail:.27,laser:.39,vortex:1.25,inferno:.65,nova:.98,shock:1.3};
+ const life={crescent:.19,cross:.33,rail:.33,laser:.39,vortex:1.25,inferno:.65,nova:.98,shock:1.3};
  const base={crescent:'#ff9228',cross:'#ff9228',rail:'#278bff',laser:'#45ffd1',vortex:'#4787ff',inferno:'#ff2255',nova:'#19ffb6',shock:'#ff3020'};
  let ctx,M,P,W,H,S,U,gain;
  const hot='#f8e8ce',cold='#ceeafa';
@@ -21,8 +23,9 @@ export function makeSignatures(T) {
   const seed=Math.random()*tau;
   fx.push({kind,a,b,axis,right,up,col:color||base[kind],s:max(.05,min(1.8,scale)),duration:life[kind],age:0,seed});
  }
- function clear(){fx.length=0}
+ function clear(){fx.length=0;shots.clear()}
  function update(dt){
+  shots.update(dt);
   let live=0;
   for(let i=0;i<fx.length;i++){const e=fx[i];e.age+=dt;if(e.age<e.duration)fx[live++]=e}
   fx.length=live;
@@ -186,12 +189,13 @@ export function makeSignatures(T) {
  }
  function rail(e,u){
   const a=point(e.a),b=point(e.b),f=(1-u)**1.64,s=e.s;
-  const head=Math.min(1,.055+u*2.27),tail=max(0,head-.39*(1-u));
+  const head=Math.min(1,.055+u*1.72),tail=max(0,head-.5*(1-u));
   const v=t=>view(e.a.x+(e.b.x-e.a.x)*t,e.a.y+(e.b.y-e.a.y)*t,e.a.z+(e.b.z-e.a.z)*t);
-  const span=segment(v(tail),v(head));
+  const span=segment(v(tail),v(head),S*.34);
   if(span){
    const [p,q]=span,w=max(U*1.16,p.k*.086*s)*(1.05-u*.65),opacity=f*min(p.visibility,q.visibility);
-   filament(e.col,opacity,w);
+   stroke(e.col,opacity*.33,w*5,S*.022);
+   stroke(e.col,opacity,w*2.4,S*.013);stroke('#f5fdff',opacity,w);
    const ion={x:p.x*.66+q.x*.34,y:p.y*.66+q.y*.34};
    halo(ion,e.col,w*5.3,opacity*.16);
    // Fractured ionisation paths trail the hot center conductor.
@@ -314,7 +318,7 @@ export function makeSignatures(T) {
   }
   if(u<.29)flare(point(e.b),col,S*.082,1-u/.29)
  }
- const painters={crescent,cross,rail,vortex,inferno,nova,shock};
+ const painters={crescent,cross,vortex,inferno,nova,shock};
  function draw(c,camera,t,laserLayer=c,soft=false){
   if(!fx.length)return;
   ctx=c;W=c.canvas.width;H=c.canvas.height;S=min(W,H);
@@ -330,10 +334,10 @@ export function makeSignatures(T) {
   for(const e of fx){
    // The beam indicates the path of damage. Paint it below the reticle,
    // separately from the translucent smoke layer, with reduced light on soft.
-   if(e.kind==='laser'){
+   if(e.kind==='laser'||e.kind==='rail'){
     ctx=laserLayer;ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
     gain=exposure*(soft?.68:1);
-    laser(e,e.age/e.duration);
+    (e.kind==='laser'?laser:rail)(e,e.age/e.duration);
     ctx.restore();ctx=c;
    }else{
     gain=e.kind==='shock'?1:exposure;
@@ -342,5 +346,5 @@ export function makeSignatures(T) {
   }
   ctx.restore()
  }
- return {emit,update,draw,clear}
+ return {emit,update,draw,clear,tracer:shots.tracer,salvo:shots.salvo,drawShots:shots.draw,placeRockets:shots.place}
 }

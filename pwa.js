@@ -99,6 +99,7 @@
     const game = document.getElementById('game');
     const menu = document.getElementById('menu');
     const install = document.getElementById('installApp');
+    const share = document.getElementById('shareApp');
     if (!game || !menu || !install) return;
     // A non-modal invitation in the existing toolbar. It follows the same
     // landscape transform as the title and cannot outlive the menu.
@@ -143,16 +144,20 @@
     const copy = panel.querySelector('#installCopy');
     const url = panel.querySelector('#installUrl');
     const now = panel.querySelector('#installNow');
+    const title = panel.querySelector('#installTitle');
     const steps = panel.querySelector('#installSteps');
+    let shareGuide = false, sharing = false;
     url.value = base.href;
     install.setAttribute('aria-haspopup', 'dialog');
 
     function hide() {
       if (panel.hidden) return;
+      const button = shareGuide ? share : install;
+      shareGuide = false;
       panel.hidden = true;
       menu.inert = false;
       if (menu.hidden || game.classList.contains('playing')) return;
-      (install.hidden ? document.getElementById('start') : install)?.focus({preventScroll: true});
+      (button.hidden ? document.getElementById('start') : button)?.focus({preventScroll: true});
     }
     function onTitle() {
       return !menu.hidden && !game.classList.contains('playing') &&
@@ -170,20 +175,57 @@
     update = () => {
       install.hidden = installed || inApp();
       install.disabled = installing;
+      // An installed app still needs the link dialog, even if an install
+      // event or display-mode change arrives while the link is selected.
+      if (shareGuide) return;
       if (install.hidden) hide();
       syncBanner();
       now.hidden = !offer;
       steps.textContent = offer ? '‘설치 시작’을 누르고 브라우저의 설치 창에서 확인하세요.' : instructions();
     };
     update();
-    function guide() {
-      update();
-      if (install.hidden || !onTitle() || menu.inert) return;
+    function guide(forShare = false) {
+      if (!onTitle() || menu.inert) return;
+      shareGuide = forShare;
+      if (forShare) {
+        title.textContent = '친구에게 공유';
+        steps.textContent = '아래 게임 링크를 친구에게 보내세요.';
+        now.hidden = true;
+      } else {
+        update();
+        if (install.hidden) return;
+        title.textContent = '앱으로 설치';
+      }
       menu.inert = true;
-      url.hidden = true;
+      url.hidden = !forShare;
       copy.textContent = '게임 주소 복사';
       panel.hidden = false;
+      syncBanner();
       close.focus({preventScroll: true});
+    }
+    async function requestShare() {
+      if (sharing || installing || !onTitle() || menu.inert) return;
+      sharing = true;
+      try {
+        if (navigator.share) {
+          try {
+            // Share only the game root. Never include a duel code or demo route.
+            await navigator.share({
+              title: 'AETHER RIFT — 에테르 리프트',
+              text: '에테르 리프트에서 같이 출격하자!',
+              url: base.href
+            });
+            return;
+          } catch (error) {
+            if (error?.name === 'AbortError') return;
+          }
+        }
+        if (!onTitle() || menu.inert) return;
+        guide(true);
+        await copyLink();
+      } finally {
+        sharing = false;
+      }
     }
     async function requestInstall() {
       if (installing || install.hidden || !onTitle() || (menu.inert && panel.hidden)) return;
@@ -214,20 +256,26 @@
     });
     accept.addEventListener('click', requestInstall);
     install.addEventListener('click', requestInstall);
+    share?.addEventListener('click', requestShare);
     now.addEventListener('click', requestInstall);
     close.addEventListener('click', hide);
     panel.addEventListener('click', event => { if (event.target === panel) hide(); });
-    copy.addEventListener('click', async () => {
+    async function copyLink() {
+      const forShare = shareGuide;
       try {
         await navigator.clipboard.writeText(base.href);
+        if (panel.hidden || shareGuide !== forShare) return;
         copy.textContent = '주소 복사 완료';
+        if (forShare) steps.textContent = '게임 링크를 복사했어요. 친구에게 보낼 메시지에 붙여넣으세요.';
       } catch {
+        if (panel.hidden || shareGuide !== forShare) return;
         url.hidden = false;
         url.focus();
         url.select();
         copy.textContent = '선택한 주소를 복사하세요';
       }
-    });
+    }
+    copy.addEventListener('click', copyLink);
     // The game handles keyboard shortcuts on window, including Enter and arrows.
     window.addEventListener('keydown', event => {
       if (panel.hidden) return;

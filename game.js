@@ -2,6 +2,7 @@ import {TRAINING,CHAIN_WINDOW,FINISH_COLOR,drills,resetChain,beginLink,connect,e
 import {contacts,cycle,tacticalRadar} from './sensors.js';
 import {noteHit,drawBearings} from './bearings.js';
 import {foldArmor,prepareArmor} from './clearance.js';
+import {rememberFlight,ROCKET_SPEED,ROCKET_LIFE,ROUND_SPEED} from './tracers.js';
 import {traceLaser,emitLaser} from './laser.js';
 import {recorder,sampleRun} from './recorder.js';
 import {staggerPose,staggerWall} from './stagger.js';
@@ -825,9 +826,9 @@ function take(n,pos,source,projectile=null,origin=source?.mesh?.position){
    s.lastWreck=wrecks.begin(hero,momentum,false,true);audio.sfx('explode');finish(false)
  }
 }
-function beamTo(from,to,color,width,ttl){
+function clearShot(from,to,kind){
  const wall=wallImpact(from,to);
- fx.beam(from,wall||to,color,width,ttl);
+ if(kind)sig.tracer(from,wall||to,kind);
  if(wall)fx.burst(wall,'hit','#ffb461',.48);
  return !wall
 }
@@ -865,14 +866,14 @@ function fire(elapsed=0){
   const period=s.ult>0?.059:pilot.interval;
   s.gcd=period-elapsed;
   audio.sfx('twin',s.left?-.15:.15,period);
-  const clear=beamTo(from,to,t,.93,.106);fx.burst(from,'muzzle',t,.44);
+  const clear=clearShot(from,to,'twin');fx.burst(from,'muzzle',t,.44);
   if(e&&clear){e.marks=Math.min(12,e.marks+1);hurt(e,s.ult>0?36:25,false,'round')}
   if(!s.ult){s.heat=Math.min(100,s.heat+3.64);if(s.heat>=100){s.hot=1.86;audio.sfx('vent');announce('과열 · Q로 냉각',.88)}}
   pulse(.024)
  }else{
   s.gcd=.325;audio.sfx('drone',s.left?-.28:.28);
   for(const hook of [u.podL,u.podR]){
-    const p=hook.getWorldPosition(V());const clear=beamTo(p,to,t,1.12,.136);fx.burst(p,'muzzle',t,.55);if(e&&clear)hurt(e,42)
+    const p=hook.getWorldPosition(V());const clear=clearShot(p,to,'drone');fx.burst(p,'muzzle',t,.55);if(e&&clear)hurt(e,42)
   }
   pulse(.035)
  }
@@ -1284,7 +1285,7 @@ function stepEnemies(dt){
   }
   if(e.tele>0){
     const follow=e.tele>e.wait*(e.attack===0?.27:e.attack===1?.49:.62);
-    if(follow){const lead=e.attack===0?Math.min(.6,dist/45):.16;const prediction=playerCenter().addScaledVector(s.v,lead*[.52,.85,1][difficulty]);e.aim.lerp(prediction,1-Math.exp(-dt*14))}
+    if(follow){const lead=e.attack===0?Math.min(.72,dist/(45*ROUND_SPEED)):.16;const prediction=playerCenter().addScaledVector(s.v,lead*[.52,.85,1][difficulty]);e.aim.lerp(prediction,1-Math.exp(-dt*14))}
     if(e.attack===4)e.aim=addY(p,.1);
     e.tele=Math.max(0,e.tele-dt);
     if(!e.tele){
@@ -1300,7 +1301,7 @@ function stepEnemies(dt){
         for(const [i,point] of salvo(e).entries()){
          const origin=e.mesh.userData.mortars?.[i%2]?.getWorldPosition(V())||from;
          const surface=wallImpact(origin,point),at=surface||point;
-         if(e.style===1)fx.beam(origin,at,'#ffb449',1,.17);
+         if(e.style===1)sig.tracer(origin,at,'drone',true);
          fx.burst(at,'explode','#ff4c25',e.style===1?.94:1.25);
          if(!surface&&!blocked(at,playerCenter())&&flatDist(here(),at)<6.7&&here().y<3.9)hit=true;
         }
@@ -1309,14 +1310,14 @@ function stepEnemies(dt){
       }else if(e.attack===1){
         const beamDir=e.aim.clone().sub(from).normalize(),reach=Math.max(9,from.distanceTo(e.aim)+20);
         const len=wallImpact(from,from.clone().addScaledVector(beamDir,reach))?.distanceTo(from)??reach;
-        fx.beam(from,from.clone().addScaledVector(beamDir,len),e.big?wave.boss.color:'#ff321f',e.big?4.5:2.14,.36);pulse(.076,.046);
+        sig.emit('laser',from,from.clone().addScaledVector(beamDir,len),'#ff4520',e.big?1.55:1);pulse(.076,.046);
         audio.sfx(e.big?'heavy':'crack',stereo(from));const foot=playerCenter().sub(from),d=foot.dot(beamDir);
         if(d>=0&&d<len&&!blocked(from,playerCenter())&&foot.addScaledVector(beamDir,-d).length()<(e.big?2.35:1.65))take(e.big?172:e.sniper?116:95,null,e);
       }else{
         const count=e.heavy?5:e.scout?2:e.big?(phase?9:7):stage>1||difficulty>0&&e.cycle%2===0?3:1;
         for(let j=0;j<count;j++){
          const socket=(e.scout||e.heavy)&&j%2?e.mesh.userData.muzzleL.getWorldPosition(V()):from;
-         const v=e.aim.clone().sub(socket).normalize().applyAxisAngle(V(0,1,0),(j-(count-1)/2)*(e.scout?.04:.141)).multiplyScalar((e.big?39:e.scout?41:34)*[.82,1,1.21][difficulty]);
+         const v=e.aim.clone().sub(socket).normalize().applyAxisAngle(V(0,1,0),(j-(count-1)/2)*(e.scout?.04:.141)).multiplyScalar((e.big?39:e.scout?41:34)*ROUND_SPEED*[.82,1,1.21][difficulty]);
          danger.push({p:socket.clone(),v,age:0,big:e.big,n:e.big?102:e.scout?51:e.heavy?91:stage===1?68:79,source:e});
         }
         audio.sfx(e.big?'heavy':'enemy',stereo(from));fx.burst(from,'muzzle','#ff4725',e.big?1.8:.85);
@@ -1360,7 +1361,7 @@ function stepProjectiles(dt){
  for(const m of s.reflect){
    const from=m.p.clone(),e=m.source;
    m.age+=dt;m.p.addScaledVector(m.v,dt);
-   if(!beamTo(from,m.p,'#a5ffff',1.66,.13)||!e.alive){m.age=2;continue}
+   if(!clearShot(from,m.p)||!e.alive){m.age=2;continue}
    const to=center(e),pt=new T.Line3(from,m.p).closestPointToPoint(to,true,V());
    if(pt.distanceTo(to)<e.size*1.46&&!blocked(pt,to)){
      m.age=2;hurt(e,m.n,true,'perfect',pt)
@@ -1380,10 +1381,12 @@ function stepProjectiles(dt){
      m.goal=nearest
    }
    const dest=center(m.goal),old=m.p.clone(),delta=dest.clone().sub(m.p);
-   if(m.age>.14)m.v.lerp(delta.clone().normalize().multiplyScalar(62),1-Math.exp(-dt*9));
+   rememberFlight(m,dt);
+   if(m.age>.14)m.v.lerp(delta.clone().normalize().multiplyScalar(ROCKET_SPEED),1-Math.exp(-dt*9));
    m.p.addScaledVector(m.v,dt);
-   if(!beamTo(old,m.p,pilot.tint,.72,.16)||m.age>1.9||m.p.y<0){m.expired=true;fx.burst(m.p,'explode','#ff7f35',.35);continue}
-   if((delta.length()<Math.max(1.6,dt*65)||m.p.distanceTo(dest)<1.35)&&!blocked(m.p,dest)){
+   if(!clearShot(old,m.p)||m.age>ROCKET_LIFE||m.p.y<0){m.expired=true;fx.burst(m.p,'explode','#ff7f35',.35);continue}
+   const near=new T.Line3(old,m.p).closestPointToPoint(dest,true,V());
+   if(near.distanceToSquared(dest)<1.6*1.6&&!blocked(near,dest)){
      m.expired=true;fx.burst(dest,'explode','#ff973d',.49);hurt(m.goal,index===3?76:66,true);pulse(.07)
    }
  }
@@ -1391,7 +1394,7 @@ function stepProjectiles(dt){
  for(const m of danger){
    m.age+=dt;const old=m.p.clone();m.p.addScaledVector(m.v,dt);
    if(m.p.y<.08){fx.burst(m.p,'hit','#ff6c3a',.69);m.expired=true;continue}
-   if(!beamTo(old,m.p,'#ff3021',m.big?2.15:1.28,.115)){m.expired=true;continue}
+   if(!clearShot(old,m.p)){m.expired=true;continue}
    const seg=new T.Line3(old,m.p),pt=seg.closestPointToPoint(playerCenter(),true,V());
    if(pt.distanceTo(playerCenter())<(m.big?1.95:1.53)&&!blocked(pt,playerCenter())){take(m.n,pt,m.source,m);m.expired=true;if(mode!=='fight')return}
    if(m.age>4||flatDist(m.p,V())>60)m.expired=true;
@@ -1506,13 +1509,6 @@ function warnings(){
     ctx.strokeStyle='rgba(255,85,47,'+(.34+.48*f)+')';ctx.lineWidth=(1+f)*scale;
     ctx.setLineDash(f<.62?[6*scale,6*scale]:[]);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.setLineDash([]);
     ctx.beginPath();ctx.arc(b.x,b.y,scale*(8+(1-f)*12),0,2*PI);ctx.stroke();
- }
- for(const m of danger){
-   const d=m.p.distanceTo(camera.position);if(d<2.8||blocked(m.p,playerCenter()))continue;
-   const p=project(m.p);if(!p)continue;
-   const r=clamp(126/d,2.9,7.5)*scale;
-   ctx.fillStyle='#ee482ab3';ctx.beginPath();ctx.arc(p.x,p.y,r,0,PI*2);ctx.fill();
-   ctx.fillStyle='#ffdd99';ctx.beginPath();ctx.arc(p.x,p.y,r*.56,0,PI*2);ctx.fill()
  }
  ctx.restore();drawBearings(ctx,s.bearings,clock,camera,softEffects)
 }
@@ -1692,6 +1688,7 @@ function draw(dt){
    const close=mode==='fight'&&target?.alive&&flatDist(here(),target.mesh.position)<13&&!blocked(playerCenter(),center(target));
    district.update(camera,focus||here(),worldTime,!!cpu,hostiles,cast,close?addY(center(target),-1.12):null)
  }
+ const rockets=sig.placeRockets(scene,camera,playerCenter(),mode==='fight'?missiles:null);
  if(!cpu){
    try{
     fx.illuminate(fireLight,camera,softEffects);fireLight.intensity*=softEffects?.23:.56;gpuContactShadows(cast);updateArena(worldTime,dt,camera,skies);render.render(scene,camera);
@@ -1699,6 +1696,7 @@ function draw(dt){
    }catch(err){console.warn('Switching to safe rendering',err);fallback()}
  }
  if(cpu){
+   if(rockets?.visible)roots.push(rockets);
    for(const r of roots)r.updateMatrixWorld(true);
    paintArena(cpu,camera,T,worldTime,skies);shadows(cast);
    if(zone===3){district.root.updateMatrixWorld(true);roots.push(district.root)}
@@ -1710,7 +1708,9 @@ function draw(dt){
  film.clearRect(0,0,w,h);
  if(mode==='fight')environmentHud();
  if(mode==='sync'&&progress<3.25) syncRings();
- fx.draw(film,camera,worldTime,!!cpu,softEffects);sig.draw(film,camera,worldTime,ctx,softEffects);if(mode==="sync"){visorFlare();cinematic(ctx,panels[index],progress,index,pilot.tint)}
+ fx.draw(film,camera,worldTime,!!cpu,softEffects);sig.draw(film,camera,worldTime,ctx,softEffects);
+ if(mode==='fight')sig.drawShots(ctx,camera,playerCenter(),danger,missiles,s.reflect,softEffects);
+ if(mode==="sync"){visorFlare();cinematic(ctx,panels[index],progress,index,pilot.tint)}
  if(mode==='fight'){const aligned=laserPreview();warnings();targeting(aligned);hud(aligned)}
  if(s.impact&&(mode==='fight'||mode==='paused'||mode==='ending'))drawImpact(ctx,camera,s.impact,project)
  if(mode==='fight'&&trip===-1&&(warp>0||waitWave>0&&waitWave<.46)){
