@@ -91,6 +91,20 @@ for(const hz of rates){
  assert.ok(Math.abs(Math.hypot(graze.point.x-tip*Math.sin(angle),graze.point.z+tip*Math.cos(angle))-.155)<.0002);
  assert.equal(graze.side,1);
 
+ // Shift an even briefer graze relative to frame boundaries. The two
+ // hulls straddle the exact tip range, so widening the hitbox fails.
+ for(let phase=0;phase<50;phase++){
+   const center=.138+phase*.00037;
+   const inside=enemy(0,0,-(reach-.00001)),outside=enemy(0,0,-(reach+.00001));
+   const a=attack('slash',[outside,inside]);
+   for(let i=1;a.cut.age<a.cut.close;i++){
+     a.hero.userData.weapon.rotation.y=Math.max(-1.44,Math.min(1.44,(i*dt-center)*omega));
+     a.tick(dt)
+   }
+   assert.equal(a.hits.length,1,'brief graze '+[hz,phase]);
+   assert.equal(a.hits[0].foe,inside)
+ }
+
  // Both hands reach the same enemy within one tick, right a little sooner.
  // The enemies are in reverse order to check chronological dispatch.
  const early=enemy(-.25),late=enemy(.25);
@@ -146,6 +160,32 @@ for(const hz of rates){
    assert.equal(sparks.length,base===0?1:0,'no duplicate wall sparks');
    for(const {point} of hits)assert.equal(blocked(point,point),false,'impact inside roof')
  }
+ // The blade rises through roof height as a mech passes the far lip
+ // (z = .175) at 6 m/s and strafes out of range at 10 m/s. At clearance
+ // its lower cap is 5 mm inside or outside the lateral reach. Before
+ // clearance any overlap is hidden. After, the brief opening must count.
+ const roof=4.8,reachAtLip=Math.sqrt(1.205**2-1.18**2);
+ for(let phase=0;phase<50;phase++){
+   const clear=.138+phase*.00037;
+   const inside=enemy(),outside=enemy();
+   const a=attack('slash',[outside,inside]);
+   a.hero.position.set(-17,1.5,3.3);
+   for(let i=1;a.cut.age<a.cut.close;i++){
+     const t=i/hz-clear,x=-17+reachAtLip+10*t;
+     inside.mesh.position.set(x-.005,roof,.175-6*t);
+     outside.mesh.position.set(x+.005,roof,.175-6*t);
+     a.hero.userData.weapon.position.y=roof-1.5+.023+t;
+     a.tick(1/hz)
+   }
+   const label='moving roof crossing '+[hz,phase];
+   assert.equal(a.sparks.length,1,label);
+   assert.equal(a.hits.length,1,label);
+   const [hit]=a.hits;
+   assert.equal(hit.foe,inside,label);
+   assert.ok(hit.age>=clear&&hit.age-clear<.00001,label);
+   assert.equal(blocked(hit.point,hit.point),false,label)
+ }
+
  // Both endpoint poses miss the building. The blade crosses the barrier
  // mid-tick, so clipping only the endpoints would miss the scrape.
  const {hero,tick,sparks,hits}=attack('rush',[enemy(-17,0,-1.1)]);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {Vector3} from '../public/three.module.js';
 import {createMech} from '../public/mech.js';
-import {combatMotion,strike} from '../public/combat-motion.js';
+import {combatMotion,strike,enemyMotion} from '../public/combat-motion.js';
 import {foldArmor,prepareArmor} from '../public/clearance.js';
 import {setCity} from '../public/cover.js';
 import {blocks} from '../public/city.js';
@@ -14,15 +14,16 @@ const sites=[
  ['corner',right+1.28,0,back+1.28,0],
  ['opposite corner',right+1.28,0,back+1.28,Math.PI/2],
  ['rear',wall.x,0,back+1.28,0],
+ ['oblique',wall.x,0,back+1.28,Math.PI/3],
  ['roof',right-.1,wall.h,wall.z,0]
 ];
 const parts=['armCap','wing','featherBank','mantle'];
 const v=new Vector3();
 // Independent full-mesh check. Measure the deepest vertex inside the
 // building, in horizontal metres to its nearest side, at the actual pose.
-function measure(hero){
+function measure(hero,names=parts){
  hero.updateMatrixWorld(true);
- return parts.map(name=>{
+ return names.map(name=>{
    let deepest=0;
    for(const side of [-1,1]){
      const mesh=hero.getObjectByName(name+side+'Plates');
@@ -38,15 +39,18 @@ function measure(hero){
  })
 }
 function test(id,hz,site){
- const hero=createMech([0,1,4,5][id]),u=hero.userData;
+ const type=[0,1,4,5][id],hero=createMech(type),ref=createMech(type),u=hero.userData;
  const [name,x,y,z,yaw]=site,dt=1/hz;
  const rear=id===0&&name==='rear',last=[0,0];
  hero.position.set(x,y,z);hero.rotation.y=yaw;
+ ref.position.copy(hero.position);ref.rotation.y=yaw;
  const state={v:new Vector3(),aimPoint:new Vector3(.1,3,15),thrust:0};
  for(let i=1;i<=hz;i++){
-   const stance=combatMotion(hero,id,state,dt,hero.position);
-   u.actuate(i*dt,0,stance,false);
-   const before=i===hz&&measure(hero);
+   for(const m of [hero,ref]){
+     const stance=combatMotion(m,id,state,dt,m.position);
+     m.userData.actuate(i*dt,0,stance,false)
+   }
+   const before=i===hz&&measure(ref);
    const open=rear&&u.wings.map(wing=>wing.quaternion.clone());
    const roof=name==='roof'&&[...u.wings,...u.arms.map((arm,k)=>arm.getObjectByName('armCap'+(k?1:-1)))];
    const neutral=roof&&roof.map(node=>node.quaternion.clone());
@@ -68,13 +72,19 @@ function test(id,hz,site){
      }else{
        if(name==='left'||name==='right'){
          assert.ok(before[0]>.7&&after[0]<before[0]-.1,tag+' shoulder');
-         if(!id)assert.ok(after[0]<.55,tag+' Lyra cap')
+         assert.ok(after[0]<.45,tag+' cap retraction')
+       }
+       if(name==='oblique'){
+         assert.ok(before[0]>.6&&after[0]<.08,tag+' back shoulder');
+         if(id===1||id===3)assert.equal(before[1],after[1],tag+' powered mount');
+         else assert.ok(after[1]<before[1],tag+' back wing');
+         continue
        }
        if(!id||id===2){
          assert.ok(before[1]>.5&&after[1]<before[1]*.4,tag+' wing');
          if(!id){
            if(rear||name.includes('corner')){
-             assert.ok(after[1]<.25&&after[2]<.16&&after[3]<.03,tag+' rear clearance')
+             assert.ok(after[1]<.03&&after[2]<.03&&after[3]<.03,tag+' rear clearance')
            }
            assert.ok(before[2]>1&&after[2]<before[2]*.4,tag+' vane');
            assert.ok(before[3]>1&&after[3]<before[3]*.4,tag+' mantle')
@@ -83,7 +93,7 @@ function test(id,hz,site){
      }
    }
  }
- hero.removeFromParent()
+ hero.removeFromParent();ref.removeFromParent()
 }
 // Approach the right wall, turn under fire, then leave it. Do not refresh
 // the entire scene graph before folding. Verify matrices against a second
@@ -127,5 +137,49 @@ function moving(id,hz){
 for(const id of [0,1,2,3])for(const hz of [30,60,144]){
  for(const site of sites)test(id,hz,site);
  moving(id,hz)
+}
+// Use the same sizes and movement radii as enemy(). The reference mech
+// receives the identical sequence minus the cosmetic pass.
+function hostile(type,size,radius,style,hz){
+ const a=createMech(type,size,style),b=createMech(type,size,style),u=a.userData,dt=1/hz;
+ const enemies=[a,b].map(mesh=>({mesh,type,big:type===3,ace:type===6,style:type===3?style:-1,
+   stun:0,hit:0,tele:0,rush:0,attack:0,side:1}));
+ const mounts=type===3||type>=7;
+ const tracked=[a,u.torso,u.body,u.neck,...u.arms,...u.arms.map(arm=>arm.userData.elbow),
+   u.weapon,u.weaponL,u.muzzle,u.muzzleL,...u.mortars||[],...mounts?u.wings:[]]
+   .filter(Boolean).map(n=>[n,n===a?b:b.getObjectByName(n.name)]);
+ const tag=[type,style,hz].join('/');
+ for(let i=1;i<=hz*3;i++){
+   const t=i*dt;
+   for(const e of enemies){
+     const m=e.mesh,prev=m.position.clone();
+     m.position.set(t<=1.6?right+radius:0,0,wall.z);
+     m.rotation.y=Math.PI+(t<=1?0:.7*Math.sin((t-1)*7));
+     e.tele=t>1&&t<1.3?1.3-t:0;
+     e.stun=t>=1.3&&t<1.6?.1:0;
+     enemyMotion(e,dt,i===1?m.position:prev);
+     if(!e.stun)m.userData.actuate(t,0,0,false)
+   }
+   foldArmor(a,dt);
+   a.updateMatrixWorld(true);b.updateMatrixWorld(true);
+   for(const [node,ref] of tracked)assert.ok(node.matrixWorld.equals(ref.matrixWorld),tag+' '+node.name+' gameplay transform');
+   if(i===hz){
+     const before=measure(b,['arm','wing']),after=measure(a,['arm','wing']);
+     if(hz===60)console.log(tag,'enemy shoulder/wing',before,'->',after);
+     assert.ok(before[0]>0&&after[0]<before[0]-.05,tag+' enemy shoulder');
+     if(mounts)assert.equal(before[1],after[1],tag+' spine mount');
+     else assert.ok(after[1]<before[1]*.5,tag+' enemy wing')
+   }
+ }
+ for(const side of [-1,1])for(const part of ['arm','wing']){
+   const name=part+side+'Plates';
+   assert.ok(a.getObjectByName(name).matrixWorld.equals(b.getObjectByName(name).matrixWorld),tag+' no plate drift')
+ }
+ a.removeFromParent();b.removeFromParent()
+}
+for(const hz of [30,60,144]){
+ for(const [type,size,radius] of [[2,1.07,1.17],[6,1.17,1.17],[7,.96,1.17],[8,1.29,1.56],[9,.86,.95]])
+   hostile(type,size,radius,0,hz);
+ for(let style=0;style<4;style++)hostile(3,2.48,2.27,style,hz)
 }
 console.log('District 9 armor, corner, roof and moving weapon checks passed at 30/60/144 Hz');

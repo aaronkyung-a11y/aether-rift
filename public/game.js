@@ -46,7 +46,7 @@ const wrecks=makeWrecks(T,scene,fx,(cue,p)=>audio.sfx(cue,stereo(p)));
 const sig=makeSignatures(T),fireLight=new T.PointLight(0xff752a,0,8,.55);
 let skies=[],panels=[],difficulty=1,drag=null,pitch=.18,shocks=[],trip=-1,zone=0,landscapes=[],vents=[],zoneClock=0,eruption=0,warp=0;
 const retY=.43,levels=['일반','베테랑','에이스'];
-let operation=makeOperation(-1),wave=operation[0],firstRound=1;
+let operation=makeOperation(-1),wave=operation[0],firstRound=1,firstDrill=1;
 let district;
 const loadImage=async url=>{try{const pic=new Image();pic.src=url;await pic.decode();return pic}catch{return null}};
 export const ready=Promise.all(['sky1.webp','sky2.webp','frost1.webp','frost2.webp','lava1.webp','lava2.webp','lyra-link.webp','kael-link.webp','rhea-link.webp','sol-link.webp','district.webp','dunes.webp','squall.webp','luna.webp','rift.webp'].map(loadImage)).then(list=>{
@@ -237,7 +237,7 @@ function resize(){
 }
 const keys=new Set(),touch={x:0,y:0},pressEvents=new Map(),down=k=>keys.has(k),camForward=()=>V(sin(yaw),0,-cos(yaw)),camRight=()=>V(cos(yaw),0,sin(yaw));
 let duel=null;
-let mode='menu',pilot,index,hero,body,hostiles=[],missiles=[],danger=[],labels=[],target,s,progress,stage=0,clock=0,lastTick=0,scheduled=false,shake=0,freeze=0,flash=0,yaw=0,waitWave=0,hintTime=0,phase=0,boss,finishTime=0,boosting=false,announcement='',pilotModels=[];
+let mode='menu',pilot,index,hero,body,hostiles=[],missiles=[],danger=[],labels=[],target,s,progress,stage=0,clock=0,lastTick=0,scheduled=false,shake=0,freeze=0,flash=0,yaw=0,waitWave=0,hintTime=0,phase=0,boss,finishTime=0,boosting=false,pilotModels=[];
 const here=()=>hero.position,playerCenter=()=>addY(here(),3.99);
 // Keep the camera anchored while the reticle and weapon follow the falling chest.
 const cameraAnchor=e=>addY(e.mesh.position,4.17*e.size);
@@ -256,7 +256,7 @@ function clean(){
  hostiles=[];missiles=[];danger=[];labels=[];target=boss=null;fx.clear();sig.clear();shocks=[];clearInput();
  $('cutin').classList.remove('run');$('announcer').classList.remove('show');$('damage').style.opacity=0;
 }
-function announce(message,time=1.5){announcement=message;hintTime=time;$('announcer').textContent=message;$('announcer').classList.add('show')}
+function announce(message,time=1.5){hintTime=time;$('announcer').textContent=message;$('announcer').classList.add('show')}
 function pulse(a,b=0){
  if(mode==='sync')shake=Math.max(shake,Math.min(a,.14)*(softEffects?.23:.51));
  if(mode==='sync')flash=Math.max(flash,Math.min(.155,b)*.74)
@@ -274,6 +274,7 @@ export function start(spec,id,level=1,map=-1,link=null,from=1){
  operation=makeOperation(trip===TRAINING?3:trip===TIMED?0:trip);
  firstRound=trip===-1&&[4,7,10].includes(from)?from:1;
  $('restart').textContent='다시 도전';
+ firstDrill=trip===TRAINING&&from===drills.length?from:1;
  battlefield(firstRound);warp=0;
  difficulty=level;checkAt=0;
  if(!render&&!cpu)init();else resize();
@@ -318,7 +319,7 @@ function engage(){
  flash=0;$('sync').hidden=true;$('hud').hidden=false;fx.clear();fx.burst(here(),'land','#ffaa56',1.6);audio.mode('battle');audio.sfx('landing');pulse(.2,.09);
  camera.fov=54;
  if(duel)spawnRival();
- else if(trip===TRAINING)spawnDrill(1);
+ else if(trip===TRAINING)spawnDrill(firstDrill);
  else if(trip===TIMED){spawnHunter();s.timedAt=performance.now()}
  else spawn(firstRound);
  recordFrame(true);track(1,true);hud()
@@ -420,30 +421,37 @@ function spawnDrill(n){
  s.bladeTarget=null;releaseHold=refineAim=false;aimGrace=0;
  labels=[];fx.clear();sig.clear();shards.clear();wrecks.clear();
  here().set(...drill.start);
- const pos=V(...drill.goal);
- const e=enemy(pos.clone(),false,0);
- e.mesh.position.copy(pos);e.mesh.rotation.y=n===3?PI:0;
- e.label='TRAINING';e.drill=true;e.hp=e.max=3000;
- e.reboost=e.cd=Infinity;e.hit=0;
- // A stationary simulator takes real blade contacts, including the drop
- // in the hull when the knees buckle. The recoil springs stay on the rig.
+ const targets=drill.other?[drill.goal,drill.other]:[drill.goal];
+ for(const [i,goal] of targets.entries()){
+   const pos=V(...goal);
+   const e=enemy(pos.clone(),false,0);
+   e.mesh.position.copy(pos);e.mesh.rotation.y=Math.atan2(here().x-pos.x,here().z-pos.z);
+   e.label=drill.other?'TARGET '+(i?'B':'A'):'TRAINING';e.drill=true;e.hp=e.max=3000;
+   e.reboost=e.cd=Infinity;e.hit=0;
+   fx.burst(addY(pos,2),'sync',PURSUIT_COLOR,.63)
+ }
  yaw=n===3?PI:0;pitch=.18;hero.rotation.y=PI-yaw;
- lock(e);track(1,true);
- $('waveTitle').textContent='연격 훈련  '+n+' / 3  ·  '+drill.name;
+ lock(hostiles[0]);track(1,true);
+ $('waveTitle').textContent='연격 훈련  '+n+' / '+drills.length+'  ·  '+drill.name;
  $('bossHud').hidden=true;
- fx.burst(addY(pos,2),'sync',PURSUIT_COLOR,.63);
+}
+function switchDrill(){return trip===TRAINING&&!!drills[stage-1]?.other}
+function awaitSwitch(){
+ return switchDrill()&&s.links===2&&!s.cut?.finisher&&(!target||s.secondTarget===target)
 }
 function train(dt){
- const e=hostiles[0];
- if(!e)return;
- const p=e.mesh.position,prior=p.clone();
- advancePosture(e,dt);
- e.hit=Math.max(0,e.hit-dt*6);e.breakTime=Math.max(0,(e.breakTime||0)-dt);
- e.afterTime=Math.max(0,(e.afterTime||0)-dt);e.afterHp=Math.max(e.hp,(e.afterHp||e.hp)-e.max*dt*1.74);
- e.recoil.set(0,0,0);
- if(stage!==1)p.y=drills[stage-1].goal[1]+.19*sin(clock*2.85);
- e.mesh.rotation.y=Math.atan2(here().x-p.x,here().z-p.z);
- poseEnemy(e,dt,prior,stage!==1,stage!==1?.21:0)
+ const drill=drills[stage-1],air=drill.goal[1]>0;
+ for(const e of hostiles){
+   if(!e.alive)continue;
+   const p=e.mesh.position,prior=p.clone();
+   advancePosture(e,dt);
+   e.hit=Math.max(0,e.hit-dt*6);e.breakTime=Math.max(0,(e.breakTime||0)-dt);
+   e.afterTime=Math.max(0,(e.afterTime||0)-dt);e.afterHp=Math.max(e.hp,(e.afterHp||e.hp)-e.max*dt*1.74);
+   e.recoil.set(0,0,0);
+   if(air)p.y=drill.goal[1]+.19*sin(clock*2.85);
+   e.mesh.rotation.y=Math.atan2(here().x-p.x,here().z-p.z);
+   poseEnemy(e,dt,prior,air,air?.21:0)
+ }
 }
 function spawnHunter(){
  const {point,spec}=entryPoint(here(),yaw,s.kills);
@@ -539,6 +547,7 @@ function assistAttack(force=false){
 function lock(e){
  if(!e?.alive)return;
  if(e===target)return;
+ if(s.links===2&&!s.cut?.finisher)s.pivot={yaw:hero.rotation.y,age:0};
  target=e;releaseHold=refineAim=false;s.levelTime=0;s.lock=.55;audio.sfx('lock');
 }
 // At the edge of the deck the next hunter can enter behind the pilot.
@@ -559,6 +568,9 @@ function selectContact(unit){
    return
  }
  if(triggerDrag)triggerDrag.edge=0;
+ // In the guided drill the switch itself queues the final attack. A
+ // phone player can lift their thumb from the swords to tap the lock.
+ if(awaitSwitch()&&unit!==s.secondTarget)s.buffer=.32;
  lock(unit)
 }
 function switchContact(dir){
@@ -568,6 +580,7 @@ function switchContact(dir){
 }
 function toggleLock(){
  if(mode!=='fight')return;
+ if(awaitSwitch()){selectContact(hostiles.find(e=>e.alive&&e!==s.secondTarget));return}
  if(target){target=null;releaseHold=heldFire();refineAim=true;audio.sfx('unlock');return}
  const candidate=crosshair(2)||(assisted&&pickTarget())||locateHunter();if(candidate)lock(candidate);else announce('적 쪽으로 시점을 돌리세요',.72)
 }
@@ -611,7 +624,8 @@ function poseEnemy(e,dt,previous,air,boost){
  const balance=e.posture;
  if(balance?.remaining>0)staggerPose(e.mesh,balance.duration-balance.remaining,balance.duration);
  else groundContact(e.mesh,e.heavy||e.big?1:e.scout?2:0);
- e.mesh.userData.actuate?.(worldTime,boost,e.hit,air)
+ e.mesh.userData.actuate?.(worldTime,boost,e.hit,air);
+ if(!duel&&zone===3)foldArmor(e.mesh,dt);
 }
 // Keep the same lens throughout combat. The boom, vertical pivot and shoulder
 // toe-in have independent springs. Losing lock never resets their transforms.
@@ -848,7 +862,7 @@ function rail(){
  attackCue('primary',1,q);fx.burst(from,'muzzle',pilot.tint,.6+q*.8);ray(from,to,58+415*q*q,.36+q,.55+q*.88);audio.stop('charge');audio.sfx('rail');pulse(.06+.14*q,.036*q);s.gcd=.24;s.cadence=.24;s.charge=0;s.thrust=1;
 }
 function fire(elapsed=0){
- if(waitWave>0||s.gcd>0||s.slash>.075||s.hot>0||s.ult>0&&index<=1)return;
+ if(waitWave>0||s.gcd>0||awaitSwitch()||s.slash>.075||s.hot>0||s.ult>0&&index<=1)return;
  if(index===1){if(!s.charge){s.charge=.015;audio.sfx('charge')}return}
  const e=target||crosshair(assisted?2:1),to=e?center(e):freeAim(),t=pilot.tint;
  const u=hero.userData;
@@ -880,16 +894,23 @@ function fire(elapsed=0){
  s.cadence=s.gcd;s.thrust=1
 }
 function bladeHit(e,amount,kind,point,contact){
+ if(switchDrill()&&s.cut.finisher&&e===s.secondTarget)return;
  s.bladeHits=s.hitWindow>0?s.bladeHits+1:1;s.hitWindow=.88;
  const strong=kind==='rush'||kind==='double'||kind==='finish';
  const cut=s.cut;
+ if(cut.ordinal===2&&!cut.scored)cut.aim=target;
  hurt(e,amount,strong,'blade',point);
  if(duel)return;
- if(connect(s,cut)){
+ if(connect(s,cut,e)){
+   const switched=s.secondTarget&&s.secondTarget!==e;
+   if(switchDrill()){
+     // Dissolve the spare simulator without awarding another kill.
+     for(const other of hostiles)if(other.alive){other.alive=false;scene.remove(other.mesh)}
+   }
    fx.burst(point,'blade',FINISH_COLOR,softEffects?.46:.96);
    if(!softEffects&&contact)fx.contact('break',point,contact.normal,.72,zone);
    audio.sfx('rupture',stereo(point));freeze=Math.max(freeze,softEffects?.042:.078);
-   if(!e.drill)announce('낙성참  ·  부스트 +12',.61)
+   if(!e.drill)announce((switched?'전환 낙성참':'낙성참')+'  ·  부스트 +12',.61)
  }
  if(kind==='rush'&&!cut.connected){
    cut.connected=true;
@@ -1120,8 +1141,19 @@ function stepPlayer(dt,elapsed=0){
  bound(p);moveSuit(p,previous,s.v);
  const floor=suitFloor(p);
  if(zone===3&&p.y>0&&s.vy<0&&p.y<=floor+.001)s.vy=0;
- const facing=s.slash>0&&s.slashGoal?.alive?s.slashGoal:target;
+ // Keep the committed second swing on its original heading while the
+ // camera acquires the next lock. Turn the rig during recovery.
+ const follow=s.cut?.ordinal===2&&s.cut.scored&&s.cut.age<s.cut.close?s.cut.aim:null;
+ const facing=s.slash>0&&s.slashGoal?.alive?s.slashGoal:follow||target;
  hero.rotation.y=facing?Math.atan2(facing.mesh.position.x-p.x,facing.mesh.position.z-p.z):PI-yaw;
+ if(s.pivot&&!follow){
+   // A late switch has one wind-up to finish turning. The third cut
+   // opens at 112 ms, after both wrists have reached the new heading.
+   const turn=s.pivot;
+   turn.age+=dt;
+   hero.rotation.y=turn.yaw+wrap(hero.rotation.y-turn.yaw)*ease(turn.age/.09);
+   if(turn.age>=.09||s.links!==2||!facing)s.pivot=null
+ }
  const reply=s.cut?.counterTarget;
  if(reply){
    const age=s.cut.age+dt;
@@ -1262,6 +1294,7 @@ function stepEnemies(dt){
   if(e.stun>0){
    e.stun-=dt;e.hop=null;e.jet=e.bank=e.hover=0;p.y=Math.max(0,p.y-dt*9);
    bound(p,39);repel(p,e.radius,oldP);enemyMotion(e,dt,oldP);
+   if(!duel&&zone===3)foldArmor(e.mesh,dt);
    for(const jet of e.mesh.userData.thrusters)jet.visible=false;
    continue
   }
@@ -1405,6 +1438,7 @@ function fight(dt){
  clock+=dt;aimGrace=Math.max(0,aimGrace-dt);mapRules(dt);if(mode!=='fight')return;
  const elapsed=index===2&&heldFire()&&s.gcd>0&&s.gcd<=dt&&!s.hot?dt-s.gcd:0;
  for(const k of ['inv','gcd','blade','pursuit','missile','lock','dmg','environmentHit','buffer','finishFlash','perfect','ult','friction','parry','fort','swing','chainTime','hitWindow','evade','side','hot','dodge'])s[k]=Math.max(0,s[k]-dt);
+ if(awaitSwitch())s.chainTime=CHAIN_WINDOW;
  if(!s.chainTime&&s.links)resetChain(s);
  s.thrust=Math.max(0,s.thrust-dt*7);$('damage').style.opacity=s.environmentHit;
  if(hintTime>0){hintTime-=dt;if(hintTime<=0)$('announcer').classList.remove('show')}
@@ -1430,7 +1464,7 @@ function fight(dt){
  if(!hostiles.length){s.pursuit=0;s.pursuitQueued=false;if(!duel&&index===0)resetChain(s)}
  if(trip===TRAINING&&!hostiles.length){
    if(!waitWave){
-     waitWave=1.08;s.cut=null;target=null;announce('낙성참 성공  ·  '+stage+' / 3',.82)
+     waitWave=1.08;s.cut=null;target=null;announce((switchDrill()?'전환 낙성참':'낙성참')+' 성공  ·  '+stage+' / '+drills.length,.82)
    }
    waitWave-=dt;
    if(waitWave<=0){
@@ -1460,7 +1494,7 @@ function hud(aligned=laserPreview()){
  $('score').textContent=String(s.score).padStart(6,'0');
  $('time').classList.toggle('urgent',trip===TIMED&&s.remaining<=10);
  $('time').textContent=timeLabel(trip===TIMED?Math.ceil(s.remaining):duel?Math.ceil(Math.max(0,300-(performance.now()-duel.started)/1000)):clock);
- $('objective').textContent=trip===TRAINING?trainingGoal(s,usingTouch,waitWave):trip===TIMED?s.kills+'기 격파  ·  '+(waitWave?'재정비':hostiles[0]?.label||'대기'):duel?duel.rival.name+'  ·  장갑 '+Math.ceil(duel.unit.hp*100/duel.unit.max)+'%':waitWave?'장갑 복구 중':boss?wave.boss.ko+' 격파'+(phase?' · 과부하':''):'적 기체 섬멸  ·  잔여 '+hostiles.length+'기';
+ $('objective').textContent=trip===TRAINING?trainingGoal(s,usingTouch,waitWave,awaitSwitch()):trip===TIMED?s.kills+'기 격파  ·  '+(waitWave?'재정비':hostiles[0]?.label||'대기'):duel?duel.rival.name+'  ·  장갑 '+Math.ceil(duel.unit.hp*100/duel.unit.max)+'%':waitWave?'장갑 복구 중':boss?wave.boss.ko+' 격파'+(phase?' · 과부하':''):'적 기체 섬멸  ·  잔여 '+hostiles.length+'기';
  $('hpText').textContent=s.hp+' / '+pilot.hp;$('health').style.width=(s.hp*100/pilot.hp)+'%';$('health').style.background=s.hp<pilot.hp*.3?'#ff584b':'';
  $('energy').style.width=s.en+'%';$('energyText').textContent=s.exhausted?'충전 중':Math.ceil(s.en)+'%';
  $('hud').classList.toggle('training',trip===TRAINING);
@@ -1478,14 +1512,15 @@ function hud(aligned=laserPreview()){
  if(trip===TRAINING){for(const id of ['bladeStatus','missileStatus','ultStatus'])$(id).textContent='—'}
  const pct=100*(1-s.gcd/s.cadence);
  const approach=index===0&&target?.alive&&flatDist(here(),target.mesh.position)>5.4+target.size;
- $('rifleStatus').textContent=index===0?(s.finishFlash>0?'성공':s.buffer>0?'입력 대기':s.links===2&&!s.cut?.finisher?'3타 준비':s.hitWindow?s.bladeHits+' HIT':approach?'접근':s.gcd>0||s.cut?'베기':'READY'):index===1&&s.charge?Math.round(s.charge*100)+'%':index===2?(s.hot?'과열 ':'열 ')+Math.ceil(s.heat)+'%':s.gcd>0?'FIRE':'READY';
+ $('rifleStatus').textContent=index===0?(awaitSwitch()?'전환 대기':s.finishFlash>0?'성공':s.buffer>0?'입력 대기':s.links===2&&!s.cut?.finisher?'3타 준비':s.hitWindow?s.bladeHits+' HIT':approach?'접근':s.gcd>0||s.cut?'베기':'READY'):index===1&&s.charge?Math.round(s.charge*100)+'%':index===2?(s.hot?'과열 ':'열 ')+Math.ceil(s.heat)+'%':s.gcd>0?'FIRE':'READY';
  $('shootBtn').style.setProperty('--charge',(index===2?s.heat:index===1&&s.charge?s.charge*100:pct)+'%');
  $('shootBtn').classList.toggle('hot',s.heat>79);
  if(s.fort>0)$('bladeStatus').textContent='방어 '+s.fort.toFixed(1);
  if(s.parry>0)$('missileStatus').textContent='반격 중';
  const visible=!target&&(crosshair(2)||(assisted&&pickTarget()));
  const locate=!target&&!visible&&locateHunter();
- lockBtn.classList.toggle('has-lock',!!target);lockBtn.classList.toggle('can-lock',!!(target||visible||locate));$('lockText').textContent=target?'해제':locate?'추적':'락온';
+ lockBtn.classList.toggle('has-lock',!!target);lockBtn.classList.toggle('can-lock',!!(target||visible||locate));lockBtn.classList.toggle('switch-ready',awaitSwitch());
+ $('lockText').textContent=awaitSwitch()?'전환':target?'해제':locate?'추적':'락온';
  promptEl.hidden=!!target||heldFire()||waitWave>0||!!drag||hintTime>0||stage!==1||clock>4.1;
  promptEl.textContent=assisted?(usingTouch?'공격 버튼을 누른 채 밀어 조준':'클릭하면 락온 · 드래그로 조준'):'조준선을 적에게 맞춘 뒤 손을 떼세요';
  $('ultStatus').textContent=trip===TRAINING?'—':s.ult>0?s.ult.toFixed(1)+'s':s.od>=100?'READY':Math.floor(s.od)+'%';
@@ -1577,7 +1612,11 @@ function targeting(aligned=laserPreview()){
   }
   const exposed=e.posture?.remaining>0;
   if(e===target||exposed||e.big||e.hunter)drawPosture(ctx,e.posture,p.x-bar*.5,top+(e.tele?11:7)*sc,bar,sc);
-  if(exposed||e.stun>0||e.marks||e===target||e.tele||e.type!==2){
+  if(awaitSwitch()&&e!==s.secondTarget){
+   ctx.fillStyle='#151412ed';ctx.fillRect(p.x-48*sc,top-31*sc,96*sc,26*sc);
+   ctx.fillStyle=FINISH_COLOR;ctx.fillText('다음 표적',p.x,top-12*sc);
+   ctx.beginPath();ctx.moveTo(p.x-6*sc,top-6*sc);ctx.lineTo(p.x+6*sc,top-6*sc);ctx.lineTo(p.x,top);ctx.fill()
+  }else if(exposed||e.stun>0||e.marks||e===target||e.tele||e.type!==2){
    ctx.fillStyle='#fff';ctx.shadowColor='black';ctx.shadowBlur=4;if(exposed)ctx.fillStyle='#afffed';ctx.fillText(exposed?'붕괴 +35%'+(e.marks?'  ✦ × '+e.marks:''):e.stun>0?'기절':e.marks?'✦ × '+e.marks:e.attack===3&&e.tele?'돌진':e.label,p.x,top-7*sc);ctx.shadowBlur=0
   }
   if(e===target){
@@ -1615,7 +1654,6 @@ function shadows(roots){
  }
 }
 function syncRings(){
- const w=overlay.width,h=overlay.height;
  ctx.save();ctx.lineWidth=1.2;ctx.globalCompositeOperation='lighter';ctx.strokeStyle=pilot.tint;
  const pos=here().clone();const snap=ease((progress-1)/2.27);
  ctx.globalAlpha=.66*(1-snap);
@@ -1778,7 +1816,7 @@ function frame(now){
 function finish(win){
  if(mode!=='fight')return;
  recordFrame(true);
- mode='ending';finishTime=trip===TIMED&&win?.67:(s.lastWreck?.touch||0)+(win?4:3.55);s.won=win;
+ mode='ending';finishTime=trip===TRAINING?1.1:trip===TIMED&&win?.67:(s.lastWreck?.touch||0)+(win?4:3.55);s.won=win;
  s.final={pos:camera.position.clone(),rot:camera.quaternion.clone(),fov:camera.fov,
   duration:finishTime,focus:(win?s.bossDeath||here():here()).clone()};
  target=null;boosting=false;danger=[];missiles=[];s.cut=null;s.ult=0;
@@ -1826,7 +1864,7 @@ function result(){
  if(trip===TRAINING){
    $('resultEyebrow').textContent='LYRA  /  TRAINING';
    $('resultTitle').textContent='연격 훈련 완료';
-   $('resultDesc').textContent='지상 · 공중 · 옥상  3 / 3 성공\n낙성참 '+s.finishes+'회  ·  훈련 시간 '+timeLabel(clock)+'\n실전에서도 쌍검을 두 번 맞히고 세 번째 검격을 이어 가세요.';
+   $('resultDesc').textContent=(firstDrill>1?'표적 전환 성공':drills.map(d=>d.name).join(' · ')+'  '+s.finishes+' / '+drills.length+' 성공')+'\n낙성참 '+s.finishes+'회  ·  훈련 시간 '+timeLabel(clock)+'\n실전에서는 2타 직후 표적을 바꾸고 곧바로 낙성참을 쓰세요.';
    $('restart').textContent='다시 훈련';$('restart').focus();return
  }
  if(trip===TIMED){
@@ -1849,7 +1887,7 @@ function result(){
 }
 function pauseHelp(){
  if(trip===TRAINING){
-   $('resultDesc').textContent='연격 훈련  '+stage+' / 3  ·  '+drills[stage-1].name+'\n쌍검을 길게 눌러 두 번 맞힌 뒤 낙성참으로 마무리하세요.\n훈련 표적은 반격하지 않습니다. 쌍검만 사용할 수 있습니다.';
+   $('resultDesc').textContent='연격 훈련  '+stage+' / '+drills.length+'  ·  '+drills[stage-1].name+'\n'+(switchDrill()?'2타를 맞힌 뒤 전환 버튼 또는 F를 누르세요.\n표적을 바꿀 때까지 연격이 유지됩니다.':'쌍검을 길게 눌러 두 번 맞힌 뒤 낙성참으로 마무리하세요.\n훈련 표적은 반격하지 않습니다. 쌍검만 사용할 수 있습니다.');
    return
  }
  if(trip===TIMED){
@@ -1880,6 +1918,7 @@ function pause(){
 function resume(){if(duel&&mode==='fight'){duelMenu(false);return}if(mode!=='paused')return;if(trip===TIMED)s.timedAt=performance.now();audio.start();document.activeElement?.blur?.();mode='fight';$('overlay').hidden=true;audio.mode(boss?'boss':'battle');schedule()}
 $('skip').onclick=engage;$('pause').onclick=pause;$('resume').onclick=resume;
 function retryRound(){
+ if(trip===TRAINING)return firstDrill;
  if(trip!==-1||s.won)return 1;
  // Pausing immediately after the kill still earns the cleared chapter.
  const cleared=stage%3===0&&waitWave>0&&stage<operation.length;

@@ -127,3 +127,8 @@
 #game.playing:not(.handheld) #hud.training #shootBtn{width:118px;min-height:68px}
 #game #hud.training #aimGuide{display:none}
 #hud.training .desktop-help span:first-child,#hud:not(.training) .desktop-help span:last-child{display:none}
+
+#game #hud.training #lockBtn.switch-ready{
+ background:linear-gradient(105deg,#ffb754,#ffda83);color:#24150a;border-color:#fff2bc;
+ box-shadow:0 0 0 2px #42280f,0 0 18px #ffad4659;text-shadow:none
+}

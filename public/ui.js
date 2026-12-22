@@ -1,4 +1,4 @@
-import {TRAINING} from './chain.js';
+import {TRAINING,drills} from './chain.js';
 import {audio} from './audio.js';
 import {enterField,exitField,measure,reverseField,fullWindow,toggleFullscreen} from './viewport.js';
 const $=id=>document.getElementById(id);
@@ -165,16 +165,16 @@ function chooseMap(node){
 }
 regions.forEach(node=>node.onclick=()=>{chooseMap(node);showMap(false)});
 let bundle;function preload(){return bundle??=import('./game.js').catch(e=>{bundle=null;console.error(e);return null})}
-async function launch(training=false){
+async function launch(training=false,drill=1){
  if(loading||$('menu').hidden||!$('guide').hidden)return;
  stopDemo();loading=true;audio.start();enterField();$('hint').textContent='';$('menu').inert=true;$('start').style.filter='brightness(1.25)';
  const timer=setTimeout(()=>$('hint').textContent='전투 장갑 준비 중…',200);
- try{const mod=await preload();if(!mod)throw Error('3D initialization failed');await mod.ready;mod.start(pilots[selected],selected,difficulty,training===true?TRAINING:region);$('hint').textContent=''}catch(e){exitField();console.error(e);$('hint').textContent='불러오지 못했어요. 새로고침 후 다시 시도해 주세요.'}finally{loading=false;clearTimeout(timer);$('menu').inert=false;$('start').style.filter=''}
+ try{const mod=await preload();if(!mod)throw Error('3D initialization failed');await mod.ready;mod.start(pilots[selected],selected,difficulty,training===true?TRAINING:region,null,drill);$('hint').textContent=''}catch(e){exitField();console.error(e);$('hint').textContent='불러오지 못했어요. 새로고침 후 다시 시도해 주세요.'}finally{loading=false;clearTimeout(timer);$('menu').inert=false;$('start').style.filter=''}
 }
 $('start').onclick=()=>launch();
 $('trainLyra').onclick=()=>{
  if(loading)return;
- guide(false);select(0);launch(true)
+ guide(false);select(0);launch(true,switchRoute?drills.length:1)
 };
 addEventListener('pointerdown',()=>{audio.start()},{capture:true,once:true});addEventListener('keydown',e=>{
  if($('menu').hidden||loading||!$('bay').hidden)return;audio.start();
@@ -209,7 +209,9 @@ const walkRoute=/^#walk\/(lyra|kael|rhea|sol)\/(left|right|forward|back)$/.exec(
 const viewRoute=/^#(pilot|frame)(?:\/([a-z]+)(?:\/(side))?)?$/.exec(window.location?.hash||'');
 const playRoute=/^#play\/(lyra|kael|rhea|sol)(?:\/(district))?$/.exec(window.location?.hash||'');
 const sprintRoute=/^#sprint(?:\/(lyra|kael|rhea|sol))?$/.exec(window.location?.hash||'');
-if(window.location?.hash==='#training/lyra'){
+const switchRoute=window.location?.hash==='#training/lyra/switch';
+if(switchRoute||window.location?.hash==='#training/lyra'){
+ if(switchRoute)$('trainLyra').textContent='4단계 바로 연습';
  select(0);guide(true,$('help'))
 }else if(playRoute){
  if(playRoute[2]==='district')chooseMap($('mapView').querySelector('.mapOption.district'));

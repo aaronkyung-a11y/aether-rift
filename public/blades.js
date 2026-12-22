@@ -111,11 +111,23 @@ function firstContact(frame,edge,target,lo,hi){
    }else{
      const bound=radius+edge.curve*span*span/8;
      if(Math.min(dl,dr)>bound*bound+travel*travel*.25)return Infinity;
-     // Bound work for network corrections and extended, occluded overlaps.
-     const resolution=(dl===0||dr===0) ? .10 : .018;
-     if(depth>=9||travel<resolution)return Infinity
+     if(depth>=16||travel<.0001)return Infinity;
+     // Keep long, continuously blocked overlaps cheap. Where a covered
+     // overlap changes to a miss, a brief clear hit may lie in between.
+     if(dl===0&&dr===0&&(depth>=9||travel<.10))return Infinity
    }
-   const mid=(l+r)*.5,dm=check(mid);
+   let mid=(l+r)*.5,dm=check(mid);
+   if(dl>0&&dm>0&&dr>0&&(depth>=9||travel<.018)){
+     // Estimate the minimum of squared distance on this short interval.
+     // A fit can only propose a time. Require a real, unobstructed overlap.
+     const bend=dl+dr-2*dm;
+     if(bend<=0)return Infinity;
+     const t=.5+(dl-dr)/(4*bend);
+     if(t<=0||t>=1)return Infinity;
+     mid=l+span*t;
+     dm=check(mid);
+     if(dm>0)return Infinity
+   }
    const early=search(l,mid,dl,dm,depth+1);
    return early<Infinity?early:search(mid,r,dm,dr,depth+1)
  }
