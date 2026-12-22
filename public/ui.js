@@ -180,12 +180,12 @@ async function launch(training=false,drill=1){
  stopDemo();loading=true;audio.start();enterField();$('hint').textContent='';$('menu').inert=true;$('start').style.filter='brightness(1.25)';
  const timer=setTimeout(()=>$('hint').textContent='전투 장갑 준비 중…',200);
  try{const mod=await preload();if(!mod)throw Error('3D initialization failed');await mod.ready;if(training==='impact')mod.startImpact(pilots[selected],selected);
- else if(training==='range'||training==='sound'){practiceAudioLabel();mod.startRange(pilots[2],training==='sound')}
+ else if(['range','sound','alert'].includes(training)){practiceAudioLabel();mod.startRange(pilots[2],training==='alert'?'alert':training==='sound')}
  else mod.start(pilots[selected],selected,difficulty,training===true?TRAINING:region,null,drill);
  $('hint').textContent=''}catch(e){exitField();console.error(e);$('hint').textContent='불러오지 못했어요. 새로고침 후 다시 시도해 주세요.'}finally{loading=false;clearTimeout(timer);$('menu').inert=false;$('start').style.filter=''}
 }
 $('start').onclick=()=>launch();
-for(const mode of ['range','sound'])$(mode+'Open').onclick=()=>{
+for(const mode of ['range','sound','alert'])$(mode+'Open').onclick=()=>{
  if(loading)return;
  guide(false);launch(mode)
 };
@@ -234,7 +234,7 @@ const switchRoute=window.location?.hash==='#training/lyra/switch';
 if(switchRoute||window.location?.hash==='#training/lyra'){
  if(switchRoute)$('trainLyra').textContent='4단계 바로 연습';
  select(0);guide(true,$('help'))
-}else if(['#range','#sound'].includes(window.location?.hash)){
+}else if(['#range','#sound','#alert'].includes(window.location?.hash)){
  guide(true,$('help'));
  const shortcut=$(window.location.hash.slice(1)+'Open');
  shortcut.classList.add('shortcut');shortcut.focus({preventScroll:true})

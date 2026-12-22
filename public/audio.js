@@ -1,4 +1,5 @@
 import {addAction,makeCasing,reflection} from './acoustics.js';
+import {makeAlarm} from './alert-mix.js';
 import {contactCues} from './contact-cues.js';
 
 // The ordnance bank layers two Mirelo sound effects with mechanical action,
@@ -32,6 +33,7 @@ const wreckBackup={rupture:'cut',crash:'landing',fall:'hit'};
 let wreckDownload=read('wreck.mp3'),wreckBank;
 let contactDownload=read('contact.mp3'),contactBank;
 let ctx,master,fxBus,musicBus,decoded,clips,decoding=false,bankFailed=false;
+let alertEnabled=true,alarmBank,combatLevel,scoreGain;
 let state='menu',muted=false,hidden=false,queue=[],music=null,requestId=0;
 const active=new Set(), scores=new Map(), recent=new Map(), variants=new Map();
 const assembly=new Set(['deploy','boots','chest','arms','visor','wings','servo']);
@@ -81,6 +83,30 @@ function ramp(param,value,seconds){
   else{const current=param.value;param.cancelScheduledValues(t);param.setValueAtTime(current,t)}
   param.linearRampToValueAtTime(value,t+seconds);
 }
+// Separate, multiplicative gains preserve the two volume sliders and
+// shatter's own envelope. The alarm still uses the ordinary effects slider.
+function restoreMix(){
+  if(!combatLevel)return;
+  ramp(combatLevel.gain,1,.04);
+  ramp(scoreGain.gain,1,.04)
+}
+function alertMix(enabled){
+  alertEnabled=!!enabled;
+  if(!alertEnabled)restoreMix()
+}
+function clearSpace(at){
+  const lower=(param,target)=>{
+    const value=at>ctx.currentTime?1:param.value;
+    if(param.cancelAndHoldAtTime)param.cancelAndHoldAtTime(at);
+    else param.cancelScheduledValues(at);
+    param.setValueAtTime(value,at);
+    param.linearRampToValueAtTime(target,at+.009);
+    param.setValueAtTime(target,at+.396);
+    param.linearRampToValueAtTime(1,at+.58)
+  };
+  lower(combatLevel.gain,.4);
+  if(fxAmount>.15)lower(scoreGain.gain,.52)
+}
 function decode(data){
   if(!data||!ctx)return Promise.resolve(null);
   return new Promise(resolve=>{
@@ -107,6 +133,7 @@ function fade(v,seconds=.026){
   try{v.src.stop(ctx.currentTime+seconds+.002)}catch{detach(v)}
 }
 function stop(name){
+  if(name==='alarm')restoreMix();
   queue=queue.filter(x=>x.name!==name);
   recent.delete(name);
   for(const v of active)if(v.name===name)fade(v,.018)
@@ -135,6 +162,7 @@ function thrust(on){
   engine=v;ramp(gain.gain,.245,.31);
 }
 function clearFX(){
+  restoreMix();
   thrust(false);
   for(const v of active)fade(v);
   recent.clear();queue.length=0;
@@ -147,18 +175,19 @@ function route(v,position,spatial,foley,sustained){
   const {name,src,gain}=v;
   const featured=name==='shatter';
   src.connect(gain);
-  const bus=featured?fxBus:bed;
+  const warning=alertEnabled&&name==='alarm';
+  const bus=warning?fxBus:featured?combatLevel:bed;
   let output=gain;
   if(spatial&&ctx.createBiquadFilter&&spatial.cutoff<17000){
     const filter=v.filter=ctx.createBiquadFilter();
     filter.type='lowpass';filter.Q.value=-3;
-    filter.frequency.value=clamp(spatial.cutoff,800,(ctx.sampleRate||44100)*.47);
+    filter.frequency.value=clamp(spatial.cutoff,warning?3100:800,(ctx.sampleRate||44100)*.47);
     output.connect(filter);output=filter
   }
   if((position||foley)&&ctx.createStereoPanner){
     const pan=v.pan=ctx.createStereoPanner();
     const x=spatial?.pan??position;
-    pan.pan.value=clamp(x*(featured?.57:wreckCues[name]?.75:1),-1,1);
+    pan.pan.value=clamp(x*(warning?.8:featured?.57:wreckCues[name]?.75:1),-1,1);
     output.connect(pan);output=pan
   }
   output.connect(bus);
@@ -183,9 +212,11 @@ function play(name,position,stale=0,period=0,scheduled=null,foley=null){
   const featured=name==='shatter',useFracture=featured&&fractureBank;
   const wreck=wreckCues[name],useWreck=wreck&&wreckBank;
   const custom=guns&&gunCues?.[name];
-  const bank=brass||(foley?contactBank:custom?guns:useWreck?wreckBank:useFracture?fractureBank:decoded);
+  const alarm=name==='alarm',warning=alarm&&alertEnabled;
+  const single=(warning&&alarmBank)||brass;
+  const bank=single||(foley?contactBank:custom?guns:useWreck?wreckBank:useFracture?fractureBank:decoded);
   const key=featured?'crit':backup[name]||wreckBackup[name]||name;
-  const list=brass?[[0,brass.duration]]:foley?.list||custom|| (useWreck?wreck:useFracture?fractures:clips?.[key]??(name==='jet'?clips?.boost:null));
+  const list=single?[[0,single.duration]]:foley?.list||custom|| (useWreck?wreck:useFracture?fractures:clips?.[key]??(name==='jet'?clips?.boost:null));
   if(!bank||!Array.isArray(list)||!list.length||!audible())return;
   const current=ctx.currentTime,previous=recent.get(name),lastTime=previous?.time??-10;
   // Play actual rounds only. If two simulation ticks arrive in one frame,
@@ -212,17 +243,20 @@ function play(name,position,stale=0,period=0,scheduled=null,foley=null){
   if(!Number.isFinite(offset)||!Number.isFinite(length)||offset<0||length<=0)return;
   const duration=Math.min(length,bank.duration-offset,name==='launch'?.31:Infinity)-stale;
   if(duration<.009)return;
-  let count=0,oldest,expendable;
+  let count=0,oldest,expendable,replaceable;
   for(const v of active){
     if(v.name===name){oldest??=v;count++}
     if(!priority.has(v.name))expendable??=v;
+    if(v.name!=='alarm')replaceable??=v;
   }
   if(!preview&&count>=(cap[name]??3))fade(oldest,.012);
   if(active.size>=24){
     // The hangar schedules 23 future reports at once. Never steal one
     // of those to make room for a secondary contact or UI click.
     if(!priority.has(name))return;
-    const victim=expendable||(liveRound?active.values().next().value:null);
+    // An alarm may interrupt even a full bank of priority voices, and a
+    // rapid-fire volley may steal an old shot but never the active warning.
+    const victim=expendable||(liveRound||alarm?replaceable:null);
     if(!victim)return;
     fade(victim,.013);
   }
@@ -233,7 +267,7 @@ function play(name,position,stale=0,period=0,scheduled=null,foley=null){
   const reduction=automatic?.027:name==='hit'?.117:.091;
   const level=custom?gunGain[name]:(levels[name]??levels[key]??.59);
   // Keep warning cues legible even for a very distant or occluded source.
-  const floor=name==='alarm'||name==='damage'?.63:0;
+  const floor=warning?.78:alarm||name==='damage'?.63:0;
   const peak=(foley?foley.level:level/(1+reduction*repeat))*
     clamp(spatial?.gain??1,floor,1);
   const rate=foley?foley.rate:name==='jet'?.841+Math.random()*.21:
@@ -259,6 +293,7 @@ function play(name,position,stale=0,period=0,scheduled=null,foley=null){
   try{src.start(t,offset+stale,duration)}catch{detach(v);return}
   // Web Audio time aligns the snap and the delayed chamber rupture even
   // when hit-stop freezes the simulation or a mobile frame runs late.
+  if(warning)clearSpace(t);
   if(featured&&fxAmount>.03){
     ramp(bed.gain,.30,.003);
     bed.gain.setValueAtTime(.30,t+.185);
@@ -326,6 +361,7 @@ function drain(){
     // Never replay old weapon fire in a rush after an audio unlock.
     if(age>2.4||(age>.105&&(e.period>0||e.name==='launch'||e.name==='casing')))continue;
     if(e.state!==state&&e.name!=='ui')continue;
+    if(e.name==='alarm'&&age>.36)continue;
     // Catch up lengthy assembly cues, preserving short transients on unlock.
     if(age>.36&&pending.length>1&&!assembly.has(e.name))continue;
     play(e.name,e.pan,assembly.has(e.name)&&age>.12?age:0,e.period);
@@ -335,7 +371,11 @@ function sfx(name,pan=0,period=0){
   if(!audible()||!fxAmount||(state==='paused'&&name!=='ui')||bankFailed)return;
   const p=positionOf(pan);
   if(!decoded||ctx.state!=='running'){
-    if(queue.length>=12)queue.shift();
+    if(queue.length>=12){
+      const index=queue.findIndex(e=>e.name!=='alarm');
+      if(index<0&&name!=='alarm')return;
+      queue.splice(Math.max(0,index),1)
+    }
     queue.push({name,pan:p,time:now(),state,period});return;
   }
   play(name,p,0,period)
@@ -413,6 +453,7 @@ async function prepare(){
   decoded=await decode(data);clips=info;
   bankFailed=!decoded||!clips;decoding=false;
   if(bankFailed)queue=[];
+  else try{alarmBank=makeAlarm(ctx,decoded,clips.alarm?.[0])}catch{alarmBank=null}
   drain();updateScore();await weaponTask
 }
 function mode(value){
@@ -425,7 +466,7 @@ function mode(value){
     for(const e of queue)e.state=value;
   }
   if(value==='end'){
-    thrust(false);
+    restoreMix();thrust(false);
     for(const v of active)if(!['explode','damage','crack','debris','crit','cut','shatter','rupture','crash','fall'].includes(v.name))fade(v,.085);
     queue=[];
   }
@@ -444,13 +485,15 @@ function initialize(){
     ctx=new Audio({latencyHint:'interactive'});
     master=ctx.createGain();master.gain.value=muted?0:.9;master.connect(ctx.destination);
     fxBus=ctx.createGain();fxBus.gain.value=fxAmount*1.32;musicBus=ctx.createGain();musicBus.gain.value=0;
-    bed=ctx.createGain();bed.connect(fxBus);
+    combatLevel=ctx.createGain();combatLevel.connect(fxBus);
+    bed=ctx.createGain();bed.connect(combatLevel);
+    scoreGain=ctx.createGain();musicBus.connect(scoreGain);
     const glue=ctx.createDynamicsCompressor();
     // Leave headroom for the opening crack before the compressor catches
     // the longer bass waves. The final peak guard follows both buses.
     glue.threshold.value=-8.7;glue.knee.value=6;glue.ratio.value=2.62;
     glue.attack.value=.008;glue.release.value=.143;
-    fxBus.connect(glue);musicBus.connect(glue);
+    fxBus.connect(glue);scoreGain.connect(glue);
     // Transparent below -3 dB. Compress transient peaks into a bounded curve.
     if(ctx.createWaveShaper){
       const limiter=ctx.createWaveShaper(),curve=new Float32Array(4097);
@@ -479,4 +522,4 @@ function start(){
     try{ctx.resume()?.then?.(drain,()=>{})}catch{}
   }else drain();
 }
-export const audio={start,canPlay,sfx,contact,mode,mute,stop,volume,thrust,whenReady,previewBurst};
+export const audio={start,canPlay,alertMix,sfx,contact,mode,mute,stop,volume,thrust,whenReady,previewBurst};
