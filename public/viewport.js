@@ -4,6 +4,67 @@
 const game=document.getElementById('game');
 // Manifest fullscreen has no DOM fullscreenElement to request or release.
 export const fullWindow=matchMedia('(display-mode: fullscreen)');
+// Remember how this window opened. The display-mode changes during a DOM
+// fullscreen session and must not transfer ownership back to a sortie.
+const nav=globalThis.navigator;
+const android=/Android/i.test(nav?.userAgent||'')||nav?.userAgentData?.platform==='Android';
+const appWindow=android&&window.self===window.top&&(
+ matchMedia('(display-mode: standalone)').matches||
+ matchMedia('(display-mode: minimal-ui)').matches||fullWindow.matches
+);
+const isFull=()=>fullWindow.matches||!!document.fullscreenElement;
+const canRequest=()=>document.fullscreenEnabled&&!!document.documentElement.requestFullscreen;
+let firstTap=appWindow&&!isFull()&&canRequest(),request=null;
+
+function stopWaiting(){
+ if(!firstTap)return;
+ firstTap=false;
+ game.classList.remove('tapFullscreen');
+ window.removeEventListener('click',onAppTap);
+}
+function requestScreen(){
+ if(request)return request;
+ if(isFull())return Promise.resolve(true);
+ if(!canRequest())return Promise.resolve(false);
+ // Call synchronously inside the trusted tap, before any await, import or timer.
+ const root=document.documentElement;
+ let result;
+ try{result=root.requestFullscreen({navigationUI:'hide'})}
+ catch{return Promise.resolve(false)}
+ request=Promise.resolve(result).then(isFull,()=>false).finally(()=>{request=null});
+ return request;
+}
+function tryAppScreen(){
+ if(request)return request;
+ if(!firstTap||nav?.userActivation?.isActive===false)return;
+ stopWaiting();
+ return requestScreen().then(ok=>{
+   if(!ok&&!isFull())game.classList.add('retryFullscreen');
+ });
+}
+function onAppTap(event){
+ if(!event.isTrusted||event.target?.closest?.('#full, input, textarea, a[href]'))return;
+ tryAppScreen();
+}
+if(firstTap){
+ game.classList.add('tapFullscreen');
+ // This module loads with the logo. Let the original button handle the
+ // gesture too, including unmuting the intro and opening the hangar.
+ window.addEventListener('click',onAppTap);
+ document.addEventListener('fullscreenchange',()=>{
+   stopWaiting();
+   game.classList.remove('retryFullscreen');
+ });
+}
+export async function toggleFullscreen(){
+ stopWaiting();
+ if(request)return request;
+ game.classList.remove('retryFullscreen');
+ if(document.fullscreenElement){
+   try{await document.exitFullscreen();return true}catch{return false}
+ }
+ return requestScreen();
+}
 const tactile=matchMedia('(pointer:coarse)').matches||globalThis.navigator?.maxTouchPoints>0;
 const phone=()=>!!tactile||Math.min(innerWidth,innerHeight)<570;
 let entered=false,autoFull=false,locked=false,pending=0;
@@ -31,9 +92,12 @@ export async function enterField(){
  const ticket=++pending;
  measure();
  if(!phone()||!tactile)return;
- const el=document.documentElement;
- if(!fullWindow.matches&&!document.fullscreenElement&&document.fullscreenEnabled&&el.requestFullscreen){
-   try{await el.requestFullscreen({navigationUI:'hide'});autoFull=true}catch{}
+ if(appWindow){
+   // Never end an installed app's fullscreen session when a match ends.
+   // After a manual exit only the explicit fullscreen button may re-enter.
+   await tryAppScreen();
+ }else if(!isFull()&&canRequest()&&!request){
+   autoFull=await requestScreen();
  }
  if(!entered){releaseDisplay();return}
  if(ticket!==pending)return;

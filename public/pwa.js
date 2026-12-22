@@ -2,8 +2,9 @@
 (() => {
   'use strict';
   const display = matchMedia('(display-mode: standalone)');
+  const minimal = matchMedia('(display-mode: minimal-ui)');
   const fullscreen = matchMedia('(display-mode: fullscreen)');
-  const standalone = () => display.matches || navigator.standalone === true;
+  const standalone = () => display.matches || minimal.matches || navigator.standalone === true;
   const inApp = () => standalone() || fullscreen.matches;
   const base = new URL('./', location.href);
   const reminderKey = 'rift-install-remind-after';
@@ -46,6 +47,7 @@
     update();
   });
   display.addEventListener?.('change', () => update());
+  minimal.addEventListener?.('change', () => update());
   fullscreen.addEventListener?.('change', () => update());
 
   // Let the browser finish fetching the boot video and the initial view first.
