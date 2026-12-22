@@ -6,7 +6,7 @@ import {runInNewContext} from 'node:vm';
 const script=readFileSync(new URL('../public/pwa.js',import.meta.url),'utf8');
 const day=86400000,base='https://game.example/rift/';
 
-function page({storage=new Map(),time=day,standalone=false,fullscreen=false,minimal=false,embedded=false,ua='Chrome/',ios=false}={}){
+function page({storage=new Map(),time=day,standalone=false,fullscreen=false,minimal=false,embedded=false,ua='Chrome/',ios=false,href=base+'?test=1#play/lyra'}={}){
   const nodes={},observers=[];
   class Element {
     listeners={};hidden=false;inert=false;
@@ -39,9 +39,10 @@ function page({storage=new Map(),time=day,standalone=false,fullscreen=false,mini
   document.readyState='loading';
   document.getElementById=id=>nodes[id];
   document.createElement=()=>new Element();
-  for(const id of ['game','intro','menu','tools','installApp','start'])new Element(id);
+  for(const id of ['game','intro','menu','tools','installApp','shareApp','start'])new Element(id);
   nodes.game.classes.add('booting');
   nodes.tools.append(nodes.installApp);
+  nodes.tools.append(nodes.shareApp);
   const localStorage={
     getItem:key=>storage.get(key),
     removeItem:key=>storage.delete(key),
@@ -54,7 +55,7 @@ function page({storage=new Map(),time=day,standalone=false,fullscreen=false,mini
   const matchMedia=query=>({'(display-mode: standalone)':media,'(display-mode: fullscreen)':full,
     '(display-mode: minimal-ui)':{matches:minimal}})[query];
   runInNewContext(script,{window,document,localStorage,navigator,matchMedia,
-    URL,Date:{now:()=>time},location:{href:base+'?test=1#play/lyra'},isSecureContext:true,
+    URL,Date:{now:()=>time},location:{href},isSecureContext:true,
     self:window,top:embedded?{}:window,MutationObserver});
   function bind(){document.emit('DOMContentLoaded')}
   function reveal(){
@@ -67,6 +68,54 @@ function page({storage=new Map(),time=day,standalone=false,fullscreen=false,mini
     return captured
   }
   return {nodes,window,media,full,document,navigator,notify,bind,reveal,title,offer}
+}
+for(const root of ['https://game.example/', 'https://example.github.io/aether-rift/']){
+  const p=page({fullscreen:true,href:root+'index.html?room=123456#walk/lyra/left'}),n=p.nodes;
+  const sent=[];let resolve;
+  p.navigator.share=data=>{sent.push(data);return new Promise(r=>{resolve=r})};
+  p.bind();await n.shareApp.click();p.reveal();
+  assert.equal(sent.length,0,'only a deliberate share action on the title screen');
+  const pending=n.shareApp.click();
+  assert.equal(sent.length,1,'use the original tap to open the share sheet');
+  assert.match(sent[0].title,/에테르 리프트/);
+  assert.equal(sent[0].url,root);
+  assert.doesNotMatch(JSON.stringify(sent),/123456|lyra/);
+  await n.shareApp.click();assert.equal(sent.length,1);
+  resolve();await pending;
+  assert.ok(n.installPanel.hidden&&!n.menu.inert);
+}
+{
+  const p=page(),n=p.nodes;p.title();
+  let copied;
+  p.navigator.clipboard={writeText:value=>{copied=value}};
+  p.navigator.share=async()=>{throw {name:'AbortError'}};
+  await n.shareApp.click();
+  assert.ok(n.installPanel.hidden&&!n.menu.inert);
+  assert.equal(copied,undefined,'cancel keeps the clipboard intact');
+  p.navigator.share=async()=>{throw {name:'NotAllowedError'}};
+  await n.shareApp.click();
+  assert.equal(copied,base);
+  assert.equal(n.installTitle.textContent,'친구에게 공유');
+  assert.match(n.installCopy.textContent,/복사 완료/);
+  assert.ok(!n.installPanel.hidden&&n.menu.inert&&n.installBanner.hidden);
+  p.offer(()=>{});assert.ok(n.installNow.hidden);
+  n.installClose.click();assert.equal(p.document.activeElement,n.shareApp);
+  let shared=false;
+  p.navigator.share=()=>{shared=true};
+  n.game.classes.add('playing');await n.shareApp.click();
+  assert.ok(!shared&&n.installPanel.hidden);
+}
+{
+  const p=page({standalone:true}),n=p.nodes;p.title();
+  await n.shareApp.click();
+  assert.ok(n.installApp.hidden&&!n.installPanel.hidden&&n.installNow.hidden);
+  assert.ok(n.installUrl.selected&&!n.installUrl.hidden&&n.installUrl.value===base);
+  p.media.matches=false;p.media.emit('change');
+  assert.equal(n.installTitle.textContent,'친구에게 공유');
+  n.installClose.click();
+  await n.installApp.click();
+  assert.equal(n.installTitle.textContent,'앱으로 설치');
+  assert.ok(n.installUrl.hidden);
 }
 {
   const {nodes:n,document,bind,reveal,notify,offer,window}=page();
@@ -248,7 +297,7 @@ function installed({mode='standalone',android=true,embedded=false,deny=false,ena
     }})
   });
   const tap=(target='intro',isTrusted=true)=>listeners.click?.({isTrusted,target:{
-    closest:selector=>target==='full'&&selector.includes('#full')
+    closest:selector=>selector.split(', ').includes('#'+target)
   }});
   return {classes,calls,field,tap,document,navigator}
 }
@@ -256,6 +305,7 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
 for(const mode of ['standalone','minimal-ui']){
   const a=installed({mode});
   assert.ok(a.classes.has('tapFullscreen'));
+  a.tap('shareApp');assert.equal(a.calls.length,0,'leave the share gesture for the OS sheet');
   a.tap('intro',false);assert.equal(a.calls.length,0);
   a.tap();assert.deepEqual(a.calls,['hide'],'request in first tap, before awaiting');
   a.tap('menu');await a.field.enterField();a.field.exitField();
@@ -291,4 +341,4 @@ for(const options of [{mode:'browser'},{mode:'fullscreen'},{enabled:false},{embe
   a.tap();await settle();
   assert.ok(!a.classes.has('tapFullscreen')&&a.calls.length===0,'no installed-app prompt');
 }
-console.log('Android first tap, manual retry, battle return, app and browser fullscreen, install and clipboard passed');
+console.log('Android first tap, manual retry, battle return, app and browser fullscreen, install, share and clipboard passed');

@@ -15,7 +15,7 @@
     "export:pwa": "node tools/export-pwa.mjs && node tests/offline.mjs --export",
     "prebuild": "node tools/build-cache.mjs",
     "test:balance": "node tests/sprint.mjs --balance",
-    "test": "node --experimental-strip-types tests/rooms.mjs d1 && node tests/battle.mjs && node tests/campaign.mjs && node tests/locomotion.mjs && node tests/helmets.mjs && node tests/foley.mjs && node tests/ground-fx.mjs && node tests/hunters.mjs && node tests/stagger.mjs && node tests/sprint.mjs && node tests/suspension.mjs && node tests/rooftop.mjs && node tests/blade-contacts.mjs && node tests/recorder.mjs && node tests/sensors.mjs && node tests/bearings.mjs && node tests/clearance.mjs && node tests/framing.mjs && node tests/blade-aim.mjs && node tests/chain.mjs && node tests/pwa.mjs && node tests/offline.mjs",
+    "test": "node --experimental-strip-types tests/rooms.mjs d1 && node tests/battle.mjs && node tests/campaign.mjs && node tests/locomotion.mjs && node tests/helmets.mjs && node tests/foley.mjs && node tests/ground-fx.mjs && node tests/tracers.mjs && node tests/hunters.mjs && node tests/stagger.mjs && node tests/sprint.mjs && node tests/suspension.mjs && node tests/rooftop.mjs && node tests/blade-contacts.mjs && node tests/recorder.mjs && node tests/sensors.mjs && node tests/bearings.mjs && node tests/clearance.mjs && node tests/framing.mjs && node tests/blade-aim.mjs && node tests/chain.mjs && node tests/pwa.mjs && node tests/offline.mjs",
     "db:local": "node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_furry_catseye.sql"
   },
   "dependencies": {

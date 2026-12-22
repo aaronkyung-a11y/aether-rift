@@ -43,7 +43,7 @@ function tryAppScreen(){
  });
 }
 function onAppTap(event){
- if(!event.isTrusted||event.target?.closest?.('#full, input, textarea, a[href]'))return;
+ if(!event.isTrusted||event.target?.closest?.('#full, #shareApp, input, textarea, a[href]'))return;
  tryAppScreen();
 }
 if(firstTap){

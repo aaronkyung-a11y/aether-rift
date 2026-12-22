@@ -50,7 +50,7 @@ function remoteAction(d,e,p,player,fx,sig,pan,onBlock){
   if(clear&&id===1){sig.emit('vortex',origin,player,t);d.anchor=player.clone();d.drag=.95}
   if(clear&&id===2)sig.emit('inferno',origin,player,t,.68);
   if(clear&&id===3){
-   for(const pod of [u.podL,u.podR])fx.beam(pod.getWorldPosition(V()),player,t,1.1,.19);
+   sig.salvo(u.podL.getWorldPosition(V()),u.podR.getWorldPosition(V()),player);
   }
  }
  if(changed('g')){
@@ -58,7 +58,7 @@ function remoteAction(d,e,p,player,fx,sig,pan,onBlock){
   if(id===0)r.cut=beginCut('rush');
   if(id===3){
    const from=m.position.clone();from.y+=3.99;
-   emitLaser(m,traceLaser(from,player),t,fx,sig);
+   emitLaser(m,traceLaser(from,player),'#ff4520',fx,sig);
   }else fx.burst(m.position,id===1?'sync':'boost',t,.7);
   audio.sfx(['boost','heavy','vent','rail'][id],pan);
  }
@@ -75,8 +75,8 @@ function remoteAction(d,e,p,player,fx,sig,pan,onBlock){
     for(const gun of guns){
      const muzzle=gun.getWorldPosition(V());
      fx.burst(muzzle,'muzzle',t,id===1?.9:.4);
-     fx.beam(muzzle,goal,t,id===1?2.2:1,.13);
-     if(id===1)sig.emit('rail',muzzle,goal,t,1);
+     if(id===1)sig.emit('rail',muzzle,goal,'#ff4520',1);
+     else sig.tracer(muzzle,goal,id===3?'drone':'twin',true);
     }
    }
    audio.sfx(id===1?'rail':id===3?'drone':'enemy',pan);
