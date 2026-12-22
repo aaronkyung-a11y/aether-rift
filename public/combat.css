@@ -1,0 +1,48 @@
+#scene{cursor:crosshair;-webkit-touch-callout:none}
+#game{--unit:#ff9b48}
+#sync,#cutin{--fire:var(--unit)}
+.syncPanel small{color:var(--unit);font-family:Ar,Arial}
+.syncPanel{filter:drop-shadow(0 2px 4px #030812)}
+#cutin>div{background-image:var(--cel);background-position:50% 4%;transform:none;inset:0;background-size:cover}
+#cutin{box-shadow:0 0 26px #0b0b1570}
+#cutin b::first-letter{color:var(--unit)}
+#announcer{font-size:clamp(18px,min(4vw,5vh),42px);color:#fffaf3;filter:drop-shadow(0 2px 2px #132237)}
+#lockBtn{position:absolute;display:flex;align-items:center;gap:8px;right:27px;bottom:123px;padding:0 13px;height:42px;font-weight:800;font-size:14px;border:1px solid #b1d4eea6;background:#080f1fd9;border-radius:2px;color:#e8f7ff;touch-action:manipulation}
+#lockBtn svg{height:22px;width:22px;stroke:currentColor;stroke-width:1.5;fill:none}
+#lockBtn kbd{font:900 13px Arial;border:1px solid #838e9f87;padding:2px 5px;border-radius:2px}
+#lockBtn.can-lock{background:#381f0de0;border-color:#ffaa57;color:#ffd990}
+#lockBtn.has-lock{color:#ffdc9f;border-color:#ffbd6a99;background:#100d0fcc}
+#aimGuide{position:absolute;left:50%;transform:translateX(-50%);bottom:21%;white-space:nowrap;text-align:center;color:#edf4ff;font-size:clamp(12px,1vw,15px);padding:7px 15px;text-shadow:0 2px 5px #05101b;background:linear-gradient(90deg,transparent,#081325ae 12% 88%,transparent)}
+#hud .weapon.hot{border-color:#fc5e41;background:#6a1d17}
+#hud .weapon.hot:before{background:#ff6339}
+#hud .weapon{--cyan:var(--unit)}
+#hud .weapon b{letter-spacing:0}
+@media(max-width:760px),(pointer:coarse){
+ #lockBtn{right:14px;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 69px);width:21.5%;max-width:105px;justify-content:center;height:48px;font-size:13px;gap:4px;padding:0 4px}
+ #lockBtn svg{width:19px;height:19px}#lockBtn kbd{display:none}
+ #aimGuide{bottom:auto;top:59%;font-size:12px}
+ .weapon{grid-template-columns:1fr;text-align:center}.weapon kbd{display:none}
+ .weapon span{font-size:13px}.weapon b{font-size:11px}
+}
+@media(orientation:landscape) and (max-height:560px){
+ #lockBtn{right:165px;bottom:92px;height:45px;width:80px}
+ .desktop-help{display:none}#aimGuide{top:auto;bottom:23%;font-size:11px}
+ .syncPanel strong{font-size:18px}.syncPanel{width:195px;bottom:7%}
+ .hud-bottom{bottom:10px}
+}
+@media(min-width:761px) and (pointer:fine) and (max-height:560px){#lockBtn{right:26px;bottom:86px;width:109px}#aimGuide{bottom:25%}}
+@media(max-width:560px) and (orientation:landscape){#lockBtn{right:155px;bottom:94px;width:57px}.hud-bottom{left:7px;right:7px}.weapons{width:53%}.touch-actions button{width:54px;height:50px}.weapon span{font-size:10px}#aimGuide{bottom:44%;font-size:10px}}
+@media(max-width:360px){#lockBtn{font-size:12px} .weapon span{font-size:11px}.syncPanel strong{font-size:18px}}
+#hear{font-size:12px;border:1px solid currentColor;padding:6px 10px;white-space:nowrap;border-radius:2px;background:#03081870;display:flex;align-items:center;gap:6px;margin-left:auto}
+#hear:before{content:'';width:15px;height:13px;background:currentColor;clip-path:polygon(0 36%,10% 36%,10% 64%,0 64%,0 36%,24% 36%,24% 14%,34% 14%,34% 86%,24% 86%,24% 36%,45% 36%,45% 0,55% 0,55% 100%,45% 100%,45% 36%,66% 36%,66% 14%,76% 14%,76% 86%,66% 86%,66% 36%,90% 36%,100% 36%,100% 64%,90% 64%,90% 36%)}
+#hear:hover{background:#c1d8fd22}
+#lockBtn{white-space:nowrap;min-width:max-content}
+#cutin>div{background-size:max(100%,100vh) auto;background-position:center 13%}
+@media(max-aspect-ratio:1/1){#cutin>div{background-size:max(100%,100vh) auto;background-position:center 97%}}
+@media(orientation:landscape) and (max-height:560px){#lockBtn{gap:6px;padding:0 9px}}
+#hud #bladeBtn.piercing{border-color:#71ffdb;background:#073c39ed;box-shadow:inset 0 0 12px #45ffd133,0 0 10px #45ffd144}
+#hud #bladeBtn.piercing b{color:#8dffe2}
+
+#hud #bladeBtn.pursuit{border-color:#89f2ff;background:linear-gradient(145deg,#0c485d,#032133);box-shadow:inset 0 0 12px #4abcf53b,0 0 10px #4abcf552}
+#hud #bladeBtn.pursuit b{font-variant-numeric:tabular-nums;color:#a2f6ff;white-space:nowrap}
+#hud #bladeBtn.pursuit:before{background:#72eaff;transition:none}

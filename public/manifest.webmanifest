@@ -1,0 +1,23 @@
+{
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "name": "AETHER RIFT — 에테르 리프트",
+  "short_name": "Aether Rift",
+  "description": "네 명의 파일럿과 함께하는 3D 메카 전투. 혼자 작전을 수행하거나 온라인 1대1 대결에 도전하세요.",
+  "lang": "ko",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#060b12",
+  "theme_color": "#0a101b",
+  "categories": ["games"],
+  "shortcuts": [
+    {"name":"리라 연격 훈련","url":"./#training/lyra","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"}]},
+    {"name":"60초 격파전","url":"./#sprint","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"}]}
+  ],
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

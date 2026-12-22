@@ -1,0 +1,102 @@
+/* Use game-space dimensions. A phone locked to portrait reports portrait
+   media queries even when the whole game is rotated by field.css. */
+#hangarFlip{display:none}
+#game.turned{
+ position:absolute;top:0;width:var(--sw);height:var(--sh);transform-origin:0 0;
+ --edge-left:max(4%,env(safe-area-inset-top));--edge-right:max(4%,env(safe-area-inset-bottom));
+ -webkit-text-size-adjust:100%;text-size-adjust:100%
+}
+#game.turned.reversed{
+ --edge-left:max(4%,env(safe-area-inset-bottom));--edge-right:max(4%,env(safe-area-inset-top))
+}
+.turned #hangarFlip{display:flex}
+.turned #menu{display:block;padding:0}
+.turned #menu .keyart{height:100%}
+.turned #menu .art{object-position:48% 31%}
+.turned #menu .shade{
+ background:linear-gradient(90deg,#060d18a8,#0913203a 29%,transparent 57%),
+ linear-gradient(0deg,#050911df,transparent 31%),radial-gradient(ellipse at 58% 46%,transparent 50%,#060d193d)
+}
+.turned #menu .leftMenu{
+ display:flex;position:absolute;inset:6.5% auto 6% max(6.6%,var(--edge-left));width:min(43%,calc(var(--sh)*.66),465px)
+}
+.turned #menu h1{position:relative;inset:auto;width:89%}
+.turned #menu .subbrand{font-size:clamp(9px,calc(var(--sh)*.025),17px);margin-top:2.5%;letter-spacing:.56em}
+.turned #menu .launchPanel{width:95%;position:relative;inset:auto;transform:none}
+.turned #menu .roster{margin-bottom:clamp(10px,calc(var(--sh)*.036),21px)}
+.turned #menu .pick{aspect-ratio:.98}
+.turned #menu .pick span{font-size:clamp(11px,calc(var(--sh)*.032),17px)}
+.turned #menu .difficulty{margin-bottom:clamp(8px,calc(var(--sh)*.027),18px)}
+.turned #menu .levelSwitch button{height:clamp(31px,calc(var(--sh)*.08),48px);font-size:clamp(12px,calc(var(--sh)*.029),16px);gap:.28em}
+.turned #menu .selectLabel,.turned #menu #levelLabel{font-size:clamp(12px,calc(var(--sh)*.027),16px)}
+.turned.shortField #menu .selectLabel,.turned.shortField #levelLabel{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.turned #start{height:clamp(35px,calc(var(--sh)*.115),68px);font-size:clamp(16px,calc(var(--sh)*.044),23px)}
+.turned #hint{font-size:12px;top:101%}
+.turned #menu .identity{
+ display:flex;position:absolute;inset:auto max(5.5%,var(--edge-right)) 6% auto;
+ width:auto;align-items:flex-end;margin:0
+}
+.turned #menu .callSign span,.turned #menu .stripe{font-size:clamp(29px,calc(var(--sh)*.1),64px)}
+.turned #menu .unitName{margin-top:4px;font-size:clamp(12px,calc(var(--sh)*.033),17px);gap:.9em}
+.turned #signature{
+ --emblem:clamp(25px,calc(var(--sh)*.077),38px);
+ margin-top:8px;padding:7px 2px 0 .85em;gap:.8em;font-size:clamp(11px,calc(var(--sh)*.031),15px);text-align:right
+}
+.turned #signature:before,.turned #signature svg,.turned #signature i{display:block}
+.turned #menu .tools{gap:7px;right:var(--edge-right);top:4.5%}
+.turned #menu .tool{min-width:36px;height:clamp(36px,calc(var(--sh)*.091),44px);font-size:12px}
+.turned #menu .tool svg{display:block;width:19px;height:19px}
+.turned #menu #mapOpen,.turned #menu #help{padding:0 9px;gap:7px}
+.turned #mapOpen .mapCurrent{display:inline}
+.turned.smallField #menu .tools{gap:5px}
+.turned.smallField #mapOpen .mapCurrent,.turned.smallField #help span{display:none}
+.turned.smallField #signature{gap:.5em;font-size:11px}
+.turned.smallField #signature svg{display:none}
+.turned.smallField #menu .leftMenu{left:var(--edge-left)}
+.turned.smallField #menu .identity{right:var(--edge-right)}
+
+/* A single row of battlefields in landscape, including when the system
+   orientation lock keeps the device viewport narrow. */
+.turned #mapView,.turned #guide{
+ padding-inline:var(--edge-left) var(--edge-right);
+ padding-block:calc(var(--sh)*.024);grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr)
+}
+.turned #mapView .mapDialog{
+ width:min(1010px,100%);max-height:100%;padding:clamp(10px,calc(var(--sh)*.038),25px)
+}
+.turned #mapView .maps{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:9px}
+.turned #mapView p{margin-top:9px;font-size:clamp(11px,calc(var(--sh)*.025),13px)}
+.turned #mapTitle{font-size:clamp(18px,calc(var(--sh)*.049),26px);margin:3px 0 7px}
+.turned #mapView .mapOption{touch-action:pan-x pan-y;height:clamp(108px,calc(var(--sh)*.42),300px);padding:clamp(7px,calc(var(--sw)*.014),18px)}
+.turned #mapView .mapOption small{top:10px;font-size:clamp(9px,calc(var(--sw)*.014),12px)}
+.turned #mapView .mapOption b{font-size:clamp(14px,calc(var(--sw)*.021),21px)}
+.turned #mapView .mapOption span{font-size:clamp(11px,calc(var(--sw)*.013),13px)}
+.turned #mapView .mapOption.tour{height:clamp(37px,calc(var(--sh)*.118),60px);gap:14px}
+
+/* Keep both columns of the field manual usable on a short screen.
+   Header and close button stay visible while the content scrolls. */
+.turned #guide .dialog{--pad:clamp(13px,calc(var(--sw)*.027),28px);max-width:885px;max-height:100%;touch-action:pan-x pan-y}
+.turned .manualHeader{padding-block:7px;position:sticky;z-index:1;top:0;background:#122233fa}
+.turned #guide h2{font-size:clamp(19px,calc(var(--sw)*.026),28px)}
+.turned .manualMode{width:130px}
+.turned .manualBody{display:grid;gap:calc(var(--pad)*1.45);padding-block:13px}
+.turned #guide .pilotManual{margin:0;padding:0;border:0}
+.turned #guide .pilotManual:before{display:block;left:calc(var(--pad)*-.72)}
+.turned #guide h3{font-size:clamp(15px,calc(var(--sw)*.02),18px);margin-bottom:8px}
+.turned #guide p,.turned #guide #skillList p,.turned #guide .bindings{font-size:clamp(12px,calc(var(--sw)*.015),14px);line-height:1.42}
+.turned #guide .bindings{row-gap:5px;margin:11px 0}
+.turned #skillList>div{padding-block:5px}
+.turned #skillList b{font-size:14px}
+.turned #guide .critHelp{margin-top:9px}
+@media(max-height:520px){
+ .turned #menu .leftMenu{width:41%}
+ .turned #menu .tools{gap:4px}
+ .turned #menu #help,.turned #menu #mapOpen{padding:0 6px}
+ .turned #menu #mapOpen span{display:none}
+ .turned #signature{font-size:10px;padding-left:0}
+ .turned #mapView .maps{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .turned #mapView .mapOption:not(.tour){height:clamp(85px,calc(var(--sh)*.28),128px)}
+ .turned .manualBody{display:block}
+ .turned #guide .pilotManual{margin-top:14px;padding-top:14px;border-top:1px solid #c1ddff29}
+ .turned #guide .pilotManual:before{display:none}
+}

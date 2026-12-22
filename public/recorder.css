@@ -1,0 +1,71 @@
+/* Single-player flight recorder */
+#game #recOpen{display:flex;align-items:center;justify-content:center;gap:9px;color:#98f0ff;background:#102b3d;border-color:#4c92a6}
+#game #recOpen:hover{background:#124459}
+#recOpen svg,#recClose svg{width:23px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+#game.handheld #overlay #recOpen{grid-column:1;grid-row:5}
+#game.handheld #overlay #halt:has(#recOpen:not([hidden])) #home{grid-column:2;grid-row:5}
+#game.handheld #overlay #halt:has(#recOpen:not([hidden])) #restart{grid-row:4}
+#game.handheld #overlay #halt:has(#recOpen:not([hidden])) #resume{grid-row:2/4}
+#recorder{
+ --hp:#69f3c9;--en:#68caff;--od:#ffb35a;--focus:var(--hp);
+ --edge:#90b9cb40;--gap:clamp(10px,calc(var(--sh)*.024),21px);
+ position:relative;width:min(94%,774px);max-height:calc(var(--sh) - 32px);overflow:auto;
+ background:linear-gradient(126deg,#132639f7,#07101bf9 86%);box-shadow:0 18px 64px #01061791;
+ border:1px solid #90b9cb60;border-top:3px solid var(--unit);
+ padding:clamp(18px,calc(var(--sw)*.023),30px);display:grid;gap:var(--gap);color:#ecf6ff;font-variant-numeric:tabular-nums;
+ touch-action:pan-y
+}
+#recorder[data-signal="1"]{--focus:var(--en)}
+#recorder[data-signal="2"]{--focus:var(--od)}
+.recTop,.recStats button,.recRead,.recTools,#game #overlay #recClose{display:flex;align-items:center}
+.recTop{gap:14px}
+#recFace{width:62px;height:54px;border-bottom:2px solid var(--unit);clip-path:polygon(0 0,100% 0,100% 78%,80% 100%,0 100%)}
+.recTop b{font-size:25px;letter-spacing:-.045em}
+#recUnit{display:block;color:#bdd1e3;font-size:14px;margin-top:3px}
+#game #overlay #recClose{margin-left:auto;width:42px;height:42px;justify-content:center;background:#183044;border:1px solid var(--edge)}
+#game #overlay #recClose svg{width:24px;height:24px}
+.recStats{display:grid;grid-template-columns:1.2fr 1fr 1.15fr;gap:8px}
+#game #overlay .recStats button{border:1px solid var(--edge);padding:0 14px;justify-content:space-between;gap:5px;height:56px;font-size:15px;background:#030d1b88}
+.recStats button span{color:#c1d0dd;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.recStats button span::before{width:12px;height:3px;background:var(--color);content:''}
+.recStats b{color:var(--color);font-size:18px}
+#game #overlay #recorder button:not(:disabled):hover{background:#214057}
+#game #overlay .recStats button[aria-pressed=true]{border-color:var(--focus);background:#183448}
+#recHP,#recLine0{--color:var(--hp)}
+#recEN,#recLine1{--color:var(--en)}
+#recOD,#recLine2{--color:var(--od)}
+.recAxis{display:grid;grid-template-columns:44px minmax(0,1fr);grid-template-rows:clamp(112px,calc(var(--sh)*.24),226px) auto;gap:10px 12px;margin:10px 6px 0 0;color:#b2cbdc;font-size:13px}
+.recY,.recX{display:flex;justify-content:space-between}
+.recY{flex-direction:column;margin-block:-8px;text-align:right}
+.recX{grid-column:2;gap:6px}
+#recPlot{position:relative;touch-action:none;cursor:crosshair;color:var(--focus);background-color:#071522;background-image:linear-gradient(to bottom,#a5cfe023 1px,transparent 1px),linear-gradient(to right,#a5cfe013 1px,transparent 1px);background-size:100% 25%,10% 100%;box-shadow:0 1px #648195}
+#recPlot:focus-visible{outline:1px solid #a2edff;outline-offset:6px}
+#recPlot svg{height:100%;width:100%;position:absolute;inset:0;pointer-events:none;overflow:visible}
+.recSignal,#recEvents{fill:none;stroke:var(--color);vector-effect:non-scaling-stroke;stroke-width:1.6;stroke-linejoin:round;opacity:.52}
+#recEvents{stroke:#fbfbfd;stroke-width:2;opacity:.88}
+#recorder[data-signal="0"] #recLine0,#recorder[data-signal="1"] #recLine1,#recorder[data-signal="2"] #recLine2{opacity:1;stroke-width:2.9}
+#recCursor{position:absolute;top:0;bottom:0;width:1.5px;background:#e0f1ffba;pointer-events:none}
+#recCursor i{position:absolute;bottom:var(--value);left:50%;transform:translate(-50%,50%);border-radius:100%;height:11px;width:11px;box-shadow:0 0 13px var(--focus);border:2px solid var(--focus);background:#0a141d}
+.recRead{gap:14px;border-block:1px solid var(--edge);padding:14px 0;font-size:15px;font-weight:600}
+#recTime{font:italic 900 23px Ar,sans-serif;color:var(--focus);min-width:92px}
+#recMoment{word-break:keep-all}
+#recTotal{margin-left:auto;color:#bdd3e0;white-space:nowrap}
+.recTools{gap:9px}
+#game #overlay .recTools button{width:auto;flex:1;height:45px;font-size:15px;font-weight:650;border:1px solid var(--edge);background:#183044}
+#game #overlay .recTools button:disabled{opacity:.48}
+#game.handheld #recorder{width:min(96%,760px);padding:13px 18px;--gap:10px;max-height:calc(var(--sh) - 22px)}
+#game.handheld .recTop{gap:10px}
+#game.handheld #recFace{height:38px;width:43px}
+#game.handheld .recTop b{font-size:19px}
+#game.handheld #recUnit{display:inline;font-size:13px;margin-left:10px}
+#game.handheld #overlay .recStats button{height:40px;font-size:13px;padding:0 9px}
+#game.handheld .recStats b{font-size:14px}
+#game.handheld .recAxis{margin-top:5px;grid-template-rows:clamp(68px,calc(var(--sh) - 265px),157px) auto;gap:7px 10px;font-size:12px;grid-template-columns:32px auto}
+#game.handheld .recRead{padding:7px 0;font-size:13px;gap:9px}
+#game.handheld #recTime{font-size:17px;min-width:68px}
+#game.handheld #overlay .recTools button,#game.handheld #overlay #recClose{height:36px;font-size:14px}
+#game.handheld.shortField #recorder{--gap:7px;padding:9px 15px}
+#game.handheld.smallField .recStats button span::before{display:none}
+#game.handheld.smallField #overlay .recStats button{padding:0 5px;font-size:12px;flex-wrap:wrap;gap:0 5px;justify-content:space-around}
+#game.handheld.smallField #recUnit{font-size:12px}
+#game.handheld.smallField .recStats b{font-size:13px}

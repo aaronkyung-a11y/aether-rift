@@ -1,0 +1,129 @@
+/* Rectangles are measured in game space. The same controls work in embedded
+   portrait-only webviews and in a native orientation lock. */
+#game.playing{position:absolute;inset:auto;left:0;top:0;width:var(--sw);height:var(--sh);transform-origin:0 0;background:#080d15}
+#game.turned{left:100%;transform:rotate(90deg)}
+#game.turned.reversed{top:100%;left:0;transform:rotate(-90deg)}
+#scene,#scenefallback,#particles,#fx{position:absolute;inset:0;width:100%;height:100%;display:block}
+#scenefallback,#particles{pointer-events:none}
+#particles{opacity:.67}
+#game.soft #particles{opacity:.4}
+#game.playing .vignette{background:radial-gradient(ellipse at 50% 45%,transparent 47%,#04081242 85%,#01040a80)}
+#game.playing #damage{box-shadow:inset 0 0 38px 2px #e82c15}
+#game #reverse{display:none}
+#game.turned #reverse{display:block}
+#game.playing .syncPanel{width:min(35%,300px);bottom:9%}
+#game.playing .syncPanel strong{font-size:clamp(18px,calc(var(--sh)*.048),36px);padding:5px 0 9px;white-space:nowrap}
+#game.playing .syncPanel small{font-size:clamp(11px,calc(var(--sh)*.021),14px)}
+#game.playing #cutin{height:20%;top:9%}
+#game.playing #cutin>div{background-size:100% auto;background-position:50% 16%}
+#game.playing #cutin b{font-size:clamp(24px,calc(var(--sh)*.075),70px)}
+#game.playing #announcer{font-size:clamp(19px,calc(var(--sh)*.046),40px);color:#ffd8ad;top:23%}
+#game.playing #aimGuide{font-size:clamp(11px,calc(var(--sh)*.019),14px)}
+#game.playing .hud-top,#game.playing .hud-bottom,#game.playing #bossHud{user-select:none;touch-action:none}
+#game.handheld{--u:var(--thumb);--L:max(14px,env(safe-area-inset-left));--R:max(14px,env(safe-area-inset-right));--T:max(9px,env(safe-area-inset-top));--B:max(12px,env(safe-area-inset-bottom))}
+#game.handheld.turned{--L:max(14px,env(safe-area-inset-top));--R:max(14px,env(safe-area-inset-bottom));--T:9px;--B:12px}
+#game.handheld.turned.reversed{--L:max(14px,env(safe-area-inset-bottom));--R:max(14px,env(safe-area-inset-top))}
+#game.handheld #hud{background:linear-gradient(180deg,#0509146b,transparent 20%,transparent 83%,#02081655)}
+#game.handheld .hud-top,#game.handheld .hud-bottom,#game.handheld .weapons,#game.handheld #touchControls,#game.handheld .touch-actions{display:contents}
+#game.handheld .desktop-help,#game.handheld .weapon kbd,#game.handheld #lockBtn kbd,#game.handheld .meter-label{display:none}
+#game.handheld .player-card{position:absolute;left:var(--L);top:var(--T);width:min(30%,calc(219 * var(--u)));gap:calc(7 * var(--u));padding:calc(5 * var(--u));border-left-color:var(--unit);background:linear-gradient(100deg,#080f1cfa 12%,#0d1728a8);clip-path:polygon(0 0,100% 0,100% 79%,94% 100%,0 100%)}
+#game.handheld #hudPortrait{width:calc(35 * var(--u));height:calc(39 * var(--u));border:1px solid #879bac88}
+#game.handheld .vitals{padding-right:5px}
+#game.handheld .pilot-line{font-size:clamp(10px,calc(11 * var(--u)),14px)}
+#game.handheld .pilot-line b{font:italic 900 clamp(12px,calc(13 * var(--u)),16px) Ar,sans-serif}
+#game.handheld .meter{height:calc(7 * var(--u));margin-top:4px;border:0;background:#2f3c51}
+#game.handheld .meter.energy{height:calc(4 * var(--u))}
+#game.handheld .mission{position:absolute;left:50%;top:var(--T);transform:translateX(-50%);text-align:center;gap:3px;line-height:1.2;white-space:nowrap;text-shadow:0 1px 5px #000}
+#game.handheld .mission strong{font-size:clamp(13px,calc(15 * var(--u)),19px)}
+#game.handheld .mission .eyebrow{display:none}
+#game.handheld .mission>span{font-size:clamp(10px,calc(11 * var(--u)),14px)}
+#game.handheld .score{position:absolute;top:var(--T);right:calc(var(--R) + 57 * var(--u));margin:0}
+#game.handheld .score>small:first-child{display:none}
+#game.handheld .score b{font-size:calc(17 * var(--u));letter-spacing:.04em}
+#game.handheld #pause{position:absolute;top:var(--T);right:var(--R);width:max(39px,calc(41 * var(--u)));height:max(37px,calc(39 * var(--u)));background:#0a1424b8}
+#game.handheld #bossHud{width:32%;top:calc(var(--T) + 36 * var(--u));left:50%;font-size:clamp(9px,calc(10 * var(--u)),12px);gap:3px;letter-spacing:0}
+#game.handheld #bossHud .boss-track{height:5px}
+#game.handheld .radar{display:block;left:var(--L);top:calc(var(--T) + 54 * var(--u));right:auto;opacity:.93}
+#game.handheld .radar canvas{width:calc(66 * var(--u));height:calc(66 * var(--u))}#game.handheld .radar small{display:none}
+#game.handheld #joystick{position:absolute;border-radius:50%;touch-action:none;pointer-events:auto;width:calc(116 * var(--u));height:calc(116 * var(--u));left:calc(var(--L) + 10 * var(--u));bottom:calc(var(--B) + 5 * var(--u));background:radial-gradient(circle,#01112155 0 35%,#18253344 36% 57%,#070e1d66 59%);border:1px solid #d3edff74;box-shadow:inset 0 0 11px #01071e3b}
+#game.handheld #stick{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;width:39%;height:39%;background:#55879766;border:2px solid #d7faffbb}
+#game.handheld .weapon,#game.handheld .touch-actions button,#game.handheld #lockBtn{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;position:absolute;margin:0;text-align:center;padding:0;min-width:0;min-height:0;max-width:none;line-height:1.18;font-size:clamp(11px,calc(12 * var(--u)),15px);white-space:nowrap;background:linear-gradient(160deg,#192837c9,#09111be6);color:#fff;text-shadow:0 2px 3px #000a;box-shadow:inset 0 1px #ffffff1f,0 2px 8px #0003;border:1px solid #d5eaff6b;border-radius:6px;touch-action:none}
+#game.handheld .weapon{width:calc(61 * var(--u));height:max(46px,calc(54 * var(--u)));bottom:var(--B)}
+#game.handheld .weapon span{font-size:clamp(11px,calc(12 * var(--u)),15px);font-weight:730}
+#game.handheld .weapon b{font-size:clamp(10px,calc(10 * var(--u)),13px)}
+#game.handheld #shootBtn{right:calc(var(--R) + 3 * var(--u));width:calc(82 * var(--u));height:calc(82 * var(--u));border-radius:50%;border:2px solid var(--unit);background:radial-gradient(circle,#1d2835d1 0 58%,#07101afd 60% 69%,#ffffffb5);bottom:calc(var(--B) + 3 * var(--u))}
+#game.handheld #shootBtn:before{bottom:14%;height:2px}
+#game.handheld #shootBtn span{font-size:calc(16 * var(--u))}
+#game.handheld #missileBtn{right:calc(var(--R) + 91 * var(--u))}
+#game.handheld #bladeBtn{right:calc(var(--R) + 159 * var(--u))}
+#game.handheld #ultBtn{right:calc(var(--R) + 227 * var(--u));border-color:var(--unit)}
+#game.handheld #ultBtn.charged{background:#b94c1f}
+#game.handheld .touch-actions button{width:max(45px,calc(53 * var(--u)));height:max(45px,calc(53 * var(--u)));bottom:calc(var(--B) + 64 * var(--u));border-radius:50%;border:1px solid #74c5ddae;color:#c2f6ff}
+#game.handheld #ascendBtn{right:calc(var(--R) + 160 * var(--u))}
+#game.handheld #boostBtn{right:calc(var(--R) + 96 * var(--u))}
+#game.handheld #lockBtn{flex-direction:row;gap:5px;right:var(--R);bottom:calc(var(--B) + 94 * var(--u));width:calc(78 * var(--u));height:max(39px,calc(37 * var(--u)));font-size:clamp(11px,calc(12 * var(--u)),15px);border-radius:4px}
+#game.handheld #lockBtn svg{width:calc(18 * var(--u));height:calc(18 * var(--u))}
+#game.handheld #lockBtn.can-lock{background:#2a1b0ce0;border-color:#ffbb70;color:#ffcf94}
+#game.handheld .weapon.down,#game.handheld .touch-actions .down{background:#3b586e;transform:scale(.96)}
+#game.handheld #aimGuide{bottom:7%;top:auto;left:44%;padding:3px 12px;color:#eaf7ff;text-shadow:0 1px 3px black}
+#game.handheld #skip{bottom:8%;right:var(--R)}
+#game.handheld.smallField .score{display:none}
+#game.handheld.smallField .radar canvas{width:49px;height:49px}
+#game.handheld.smallField #hudPortrait{display:none}
+#game.handheld.smallField #bossHud{width:38%}
+#game.handheld #overlay{padding:10px}
+#game.handheld #overlay .dialog{width:min(95%,645px);max-width:none;max-height:calc(var(--sh) - 21px);padding:15px 20px;display:grid;grid-template-columns:1fr 1fr;gap:8px 17px;align-items:center}
+#game.handheld #overlay .eyebrow{grid-column:1;grid-row:1;margin-bottom:0;color:var(--unit)}
+#game.handheld #overlay h2{grid-column:1;grid-row:2;font-size:21px;margin:0}
+#game.handheld #overlay p{font-size:12px;margin:0;line-height:1.38;grid-row:3/5}
+#game.handheld #overlay button{height:38px;margin:0;font-size:14px}
+#game.handheld #overlay #resume{grid-column:2;grid-row:2}
+#game.handheld #overlay #restart{grid-column:2;grid-row:3}
+#game.handheld #overlay #home{grid-column:2;grid-row:4}
+#game.handheld #overlay #reverse{grid-column:1;grid-row:1;height:30px;justify-self:end;z-index:1;margin-right:-2px;width:auto;padding:0 10px;font-size:11px}
+#game.handheld #overlay #sound2{grid-column:2;grid-row:1;height:31px}
+#game.handheld #overlay .options{grid-column:1/-1}
+#game:not(.handheld) .options{margin-top:14px}
+.options{display:grid;grid-template-columns:1fr 1fr;gap:9px 12px;align-items:center;font-size:13px}
+.options label{display:flex;gap:8px;white-space:nowrap;align-items:center}
+.options input{width:100%;min-width:20px;accent-color:var(--unit)}
+.options select{width:100%;min-height:32px;background:#101d2b;color:#f1f7ff;border:1px solid #8394ad5e;padding:4px;font:inherit}
+#game #overlay #resume{clip-path:none}
+#game.shortField .options{gap:7px 11px;font-size:12px}
+#game.shortField #overlay .dialog{padding-block:12px;gap:6px 15px}
+#game.playing #overlay .dialog{overscroll-behavior:contain;touch-action:pan-x pan-y}
+#game.playing #overlay p{word-break:keep-all}
+#game.playing #overlay{background:#030b16b8}
+#game.turned .options select{font-size:12px}
+
+#game #shootBtn{touch-action:none;overscroll-behavior:none;user-select:none;-webkit-touch-callout:none;cursor:crosshair;transition:border-color .14s,box-shadow .14s}
+#game #shootBtn.down{box-shadow:inset 0 0 0 2px #d9ffff73,inset 0 0 18px #4c9db77a;border-color:#abf4ff}
+#game #overlay .options #sound2{margin:0;height:32px;font-size:13px}
+#game.handheld .options select{height:30px;min-height:30px}
+#game.handheld.shortField #overlay .dialog{padding-block:9px;gap:5px 15px}
+#game.handheld.shortField #overlay button{height:34px}
+#game.handheld.shortField #overlay p{font-size:11.5px;line-height:1.35}
+#game.handheld.shortField #overlay .options{gap:5px 15px}
+#game.handheld.shortField #overlay #sound2{height:30px}
+#game.handheld.smallField #aimGuide{bottom:auto;top:19%;left:50%}
+#game.handheld.turned #resultEyebrow{font-size:10px;letter-spacing:.08em}
+#game.handheld.smallField.turned #resultEyebrow{font-size:0}
+#game.handheld #announcer{font-size:clamp(14px,calc(var(--sh)*.044),22px);top:18%}
+#game.handheld .weapon.hot{border-color:#fa5544}
+#game.handheld .weapon.hot:before{background:#fc5a4a}
+
+#game.playing #hud .radar canvas{pointer-events:auto;touch-action:none;cursor:crosshair;border-radius:50%;-webkit-tap-highlight-color:transparent}
+#game.playing #hud .radar canvas:focus-visible{outline:2px solid #84e5ff;outline-offset:2px}
+#game.playing #hud #lockBtn{touch-action:none}
+
+#hud #chainPips{position:absolute;display:flex;left:10%;right:10%;top:4px;height:3px;gap:6%;transform:skewX(-18deg);pointer-events:none}
+#hud #chainPips[hidden],#game #hud.training :is(#bladeBtn,#missileBtn,#ultBtn){display:none}
+#chainPips i{flex:1;background:#dcefff36;border-radius:1px}
+#chainPips:is(.step1,.step2,.step3) i:first-child,#chainPips:is(.step2,.step3) i:nth-child(2),#chainPips.step3 i:last-child{background:#ffca71;box-shadow:0 0 6px #ffab3355}
+#chainPips.step2 i:last-child{background:linear-gradient(90deg,#fff5bb calc(100% * var(--left)),#dfbf831a 0)}
+#game #hud #shootBtn.finalReady{background:linear-gradient(150deg,#633412ed,#17110dfa);color:#ffda89;border-color:#ffb750;box-shadow:0 0 14px #fca43c35,inset 0 0 10px #ff841626}
+#game #shootBtn.finalReady b{color:#fff1b2}
+#game.playing:not(.handheld) #hud.training .weapons{width:auto}
+#game.playing:not(.handheld) #hud.training #shootBtn{width:118px;min-height:68px}
+#game #hud.training #aimGuide{display:none}
+#hud.training .desktop-help span:first-child,#hud:not(.training) .desktop-help span:last-child{display:none}

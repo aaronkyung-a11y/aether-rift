@@ -1,0 +1,28 @@
+/* Keep every title and launch control out of focus order until the logo ends. */
+#game.booting, #intro { background:#fff }
+#game.booting > :not(#intro) { display:none!important }
+#intro {
+  position:absolute;inset:0;z-index:999;overflow:hidden;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  touch-action:none;color:#20242b
+}
+/* The ink, including the animated flourish, occupies the middle 28% of
+   the portrait master. Only trim the surrounding blank white field. */
+#intro video, #intro img {
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(74%,calc(var(--sh,100vh) * 1.37),1080px);height:auto;
+  aspect-ratio:9/16;pointer-events:none
+}
+#intro video::-webkit-media-controls {display:none!important}
+#intro button {
+  position:absolute;right:max(3%,env(safe-area-inset-right));bottom:max(5%,env(safe-area-inset-bottom));
+  height:44px;min-width:44px;display:grid;place-items:center;
+  color:#3d434b;background:#f5f6f7;border:1px solid #e5e6ea;border-radius:26px
+}
+#intro button:focus-visible {outline-color:#526079}
+#intro button svg {width:21px;height:21px}
+#intro button.play {
+  position:absolute;inset:0;margin:auto;width:max-content;display:flex;
+  gap:10px;padding:0 20px;background:#181b20;color:#fff;font-size:14px
+}
+#intro button.play::before {content:'';border:6px solid transparent;border-left:10px solid;border-right:0}

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="night" x2="0.65" y2="1">
+      <stop stop-color="#253955"/><stop offset="0.58" stop-color="#0a101b"/><stop offset="1" stop-color="#070c15"/>
+    </linearGradient>
+    <linearGradient id="silver" x2="0.17" y2="1">
+      <stop stop-color="#fff"/><stop offset=".63" stop-color="#f8f8fa"/><stop offset="1" stop-color="#97adc3"/>
+    </linearGradient>
+    <linearGradient id="fire" x2="0.08" y2="1">
+      <stop stop-color="#ffbc60"/><stop offset=".4" stop-color="#ff7732"/><stop offset="1" stop-color="#ff4917"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#night)"/>
+  <path fill="#a5d4ff" opacity=".045" d="M317 0H385L137 512H69ZM403 0H432L184 512H155ZM446 0H457L209 512H198Z"/>
+  <g id="emblem">
+    <path transform="translate(133 99) scale(3.8) skewX(-12)" fill="url(#silver)" d="M-9 77 26 0H50L82 77H58L37 22 26 48H39L46 65H19L13 77Z"/>
+    <path fill="url(#fire)" d="M373 99H412L359 203L348 150ZM424 99H451L369 254L362 219ZM464 99H481L377 291L373 268Z"/>
+  </g>
+</svg>
