@@ -62,6 +62,16 @@ for(const name of ['fxVolume','musicVolume']){
  el.oninput=()=>{set();try{localStorage.setItem('rift3-'+name,el.value)}catch{}};
 }
 
+function practiceAudioLabel(){
+ $('practiceAudio').textContent=muted||Number($('fxVolume').value)===0?'소리 켜기':'소리 끄기'
+}
+$('practiceAudio').onclick=()=>{
+ audio.start();
+ const quiet=Number($('fxVolume').value)===0;
+ if(quiet){$('fxVolume').value=65;$('fxVolume').oninput()}
+ if(muted||!quiet)toggleSound();
+ practiceAudioLabel()
+};
 function syncFullscreen(){
  const button=$('full'),active=!!document.fullscreenElement;
  button.hidden=!document.fullscreenEnabled||(fullWindow.matches&&!active);
@@ -170,10 +180,15 @@ async function launch(training=false,drill=1){
  stopDemo();loading=true;audio.start();enterField();$('hint').textContent='';$('menu').inert=true;$('start').style.filter='brightness(1.25)';
  const timer=setTimeout(()=>$('hint').textContent='전투 장갑 준비 중…',200);
  try{const mod=await preload();if(!mod)throw Error('3D initialization failed');await mod.ready;if(training==='impact')mod.startImpact(pilots[selected],selected);
+ else if(training==='range'||training==='sound'){practiceAudioLabel();mod.startRange(pilots[2],training==='sound')}
  else mod.start(pilots[selected],selected,difficulty,training===true?TRAINING:region,null,drill);
  $('hint').textContent=''}catch(e){exitField();console.error(e);$('hint').textContent='불러오지 못했어요. 새로고침 후 다시 시도해 주세요.'}finally{loading=false;clearTimeout(timer);$('menu').inert=false;$('start').style.filter=''}
 }
 $('start').onclick=()=>launch();
+for(const mode of ['range','sound'])$(mode+'Open').onclick=()=>{
+ if(loading)return;
+ guide(false);launch(mode)
+};
 $('openImpact').onclick=()=>{
  if(loading)return;
  guide(false);launch('impact')
@@ -219,6 +234,10 @@ const switchRoute=window.location?.hash==='#training/lyra/switch';
 if(switchRoute||window.location?.hash==='#training/lyra'){
  if(switchRoute)$('trainLyra').textContent='4단계 바로 연습';
  select(0);guide(true,$('help'))
+}else if(['#range','#sound'].includes(window.location?.hash)){
+ guide(true,$('help'));
+ const shortcut=$(window.location.hash.slice(1)+'Open');
+ shortcut.classList.add('shortcut');shortcut.focus({preventScroll:true})
 }else if(window.location?.hash==='#impact'){
  guide(true,$('help'))
 }else if(playRoute){

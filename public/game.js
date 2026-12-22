@@ -1,4 +1,7 @@
 import {TRAINING,CHAIN_WINDOW,FINISH_COLOR,drills,resetChain,beginLink,connect,expireCut,showLinks,trainingGoal} from './chain.js';
+import {RANGE,practiceRoom} from './practice.js';
+import {spatialCue} from './acoustics.js';
+import {makeCasings} from './casings.js';
 import {IMPACT,impactView} from './impact-view.js';
 import {contacts,cycle,tacticalRadar} from './sensors.js';
 import {noteHit,drawBearings} from './bearings.js';
@@ -18,7 +21,7 @@ import {beginCut,sweep} from './blades.js';
 import {createCity,blocks} from './city.js';
 import {moveSuit,suitFloor,wallReaction,setCity,blocked,wallImpact,repel,freeSpawn,steer,groundAt} from './cover.js';
 import {makeWrecks} from './destruction.js';
-import {combatMotion,strike,enemyMotion,impactMotion,groundEvents} from './combat-motion.js';
+import {combatMotion,strike,podLaunch,enemyMotion,impactMotion,groundEvents} from './combat-motion.js';
 import * as T from './three.module.js';
 import {scene,createMech} from './mech.js';
 import {createPilot} from './human.js';
@@ -43,6 +46,7 @@ import {makeSignatures} from './signature.js';
 import {measure,pointerDelta,exitField,reverseField} from './viewport.js';
 import {cinematic} from './cine.js';
 const shards=makeShards(T,scene);
+const casings=makeCasings(T,scene,point=>audio.sfx('casing',stereo(point)));
 const wrecks=makeWrecks(T,scene,fx,(cue,p)=>audio.sfx(cue,stereo(p)));
 const sig=makeSignatures(T),fireLight=new T.PointLight(0xff752a,0,8,.55);
 let skies=[],panels=[],difficulty=1,drag=null,pitch=.18,shocks=[],trip=-1,zone=0,landscapes=[],vents=[],zoneClock=0,eruption=0,warp=0;
@@ -252,7 +256,7 @@ function cancelCharge(){
 }
 function clearInput(){scope.reset();if(s)s.buffer=0;cancelCharge();drag=triggerDrag=null;aimGrace=0;releaseHold=refineAim=false;keys.clear();pressEvents.clear();touch.x=touch.y=0;$('stick').style.transform='translate(-50%,-50%)';document.querySelectorAll('.down').forEach(b=>b.classList.remove('down'));joystickId=null}
 function clean(){
- wrecks.clear();shards.clear();
+ wrecks.clear();shards.clear();casings.clear();
  for(const unit of [hero,body,...hostiles.map(e=>e.mesh)])if(unit)scene.remove(unit);
  hostiles=[];missiles=[];danger=[];labels=[];target=boss=null;fx.clear();sig.clear();shocks=[];clearInput();
  $('cutin').classList.remove('run');$('announcer').classList.remove('show');$('damage').style.opacity=0;
@@ -263,7 +267,7 @@ function pulse(a,b=0){
  if(mode==='sync')flash=Math.max(flash,Math.min(.155,b)*.74)
 }
 function project(pt,w=overlay.width,h=overlay.height){const q=pt.clone().project(camera);if(q.z>1||q.z< -1)return null;return {x:(1+q.x)*w/2,y:(1-q.y)*h/2,z:q.z}}
-function active(){return mode==='impact'?showcase.running:mode==='fight'||mode==='sync'||mode==='ending'}
+function active(){return mode==='range'?practice.running:mode==='impact'?showcase.running:mode==='fight'||mode==='sync'||mode==='ending'}
 function schedule(){if(!scheduled){lastTick=performance.now();scheduled=true;requestAnimationFrame(frame)}}
 export function start(spec,id,level=1,map=-1,link=null,from=1){
  duel=link?makeDuel(link):null;
@@ -272,7 +276,7 @@ export function start(spec,id,level=1,map=-1,link=null,from=1){
  $('pause').textContent=duel?'☰':'Ⅱ';
  $('pause').setAttribute?.('aria-label',duel?'대전 메뉴':'일시 정지');
  trip=map===TRAINING&&(duel||id!==0)?-1:map;
- operation=makeOperation(trip===TRAINING?3:trip===TIMED||trip===IMPACT?0:trip);
+ operation=makeOperation(trip===TRAINING?3:trip===TIMED||trip===IMPACT||trip===RANGE?0:trip);
  firstRound=trip===-1&&[4,7,10].includes(from)?from:1;
  $('restart').textContent='다시 도전';
  firstDrill=trip===TRAINING&&from===drills.length?from:1;
@@ -286,7 +290,7 @@ export function start(spec,id,level=1,map=-1,link=null,from=1){
  hero.position.set(0,1.55,13);hero.rotation.y=Math.PI;hero.userData.assemble(0);body.rotation.y=Math.PI;
  s={links:0,buffer:0,finishFlash:0,finishes:0,bearings:[],environmentHit:0,vy:0,breaks:0,guards:0,pursuit:0,pursuitHits:0,pursuitQueued:false,evades:0,reflect:[],remaining:map===TIMED?LIMIT:0,strafe:0,warning:0,hp:spec.hp,en:100,od:0,ult:0,gcd:0,blade:0,missile:0,inv:0,thrust:0,slash:0,friction:0,dmg:0,score:0,kills:0,v:V(),lock:0,exhausted:false,perfect:0};
   Object.assign(s,{aimPoint:V(),firing:false,boostKick:0,dashing:false,kick:V(),bladeHits:0,hitWindow:0,critCount:0,impact:null,cinema:0,critLock:0,chain:0,chainTime:0,swing:0,parry:0,hot:0,heat:0,side:0,charge:0,fort:0,dodge:0,evade:0,well:0,cadence:1,duration:1});
- s.log=duel||trip===IMPACT?null:[];
+ s.log=duel||trip===IMPACT||trip===RANGE?null:[];
  review.bind(s.log,pilot,map===TIMED);
  $('game').style.setProperty('--unit',pilot.tint);
  $('cutin').style.setProperty('--cel','url('+pilot.id+'-link.webp)');
@@ -294,7 +298,13 @@ export function start(spec,id,level=1,map=-1,link=null,from=1){
  $('overlay').hidden=$('hud').hidden=$('menu').hidden=true;$('sync').hidden=false;
  $('linkName').textContent=pilot.id.toUpperCase()+'  /  '+pilot.frame;$('linkState').textContent='신경 연결 중';$('progress').style.width='0%';
  $('bossHud').hidden=true;audio.start();
- if(trip===IMPACT){
+ if(trip===RANGE){
+   mode='range';$('sync').hidden=true;body.visible=false;
+   stage=1;s.explained=true;
+   hero.position.set(0,0,0);hero.userData.assemble(1);
+   s.aimPoint.set(0,4.2,55);
+   practice.enter(from===2)
+ }else if(trip===IMPACT){
    mode='impact';$('sync').hidden=true;hero.visible=body.visible=false;
    camera.fov=40;camera.updateProjectionMatrix();
    s.explained=true;audio.mode('battle');showcase.start('Left')
@@ -388,7 +398,7 @@ function spawn(round){
  stage=round;waitWave=0;phase=0;battlefield(round);
  const jumped=round!==firstRound&&trip===-1;
  if(jumped){
-  wrecks.clear();shards.clear();sig.clear();fx.clear();labels=[];
+  wrecks.clear();shards.clear();casings.clear();sig.clear();fx.clear();labels=[];
   s.reflect=[];s.bearings=[];s.environmentHit=0;s.vy=0;s.bossDeath=s.lastWreck=s.slashGoal=s.impact=null;s.lock=s.slash=s.boostKick=s.chain=0;
   s.v.set(0,0,0);s.kick.set(0,0,0);s.inv=.75;
   here().set(0,0,13);hero.rotation.y=PI;yaw=0;pitch=camera.aspect<.92?.202:.18;
@@ -416,6 +426,34 @@ function spawn(round){
   announce('WAVE  '+pad(round)+'  ·  '+zoneNames[zone],1.4)
  }
  if(jumped)track(1,true)
+}
+export function startRange(spec,sound=false){
+ start(spec,2,1,RANGE,null,sound?2:1)
+}
+function frameGuns(close){
+ const scale=Math.max(1,1.46/camera.aspect);
+ camera.fov=close?27:40;camera.updateProjectionMatrix();
+ camera.position.set((close?9.2:12.55)*scale,close?4.62:5.14,(close?.86:5.6)*scale);
+ camera.lookAt(0,close?4.04:3.27,close?-2.9:-3.37);camera.updateMatrixWorld()
+}
+const practice=practiceRoom($,{
+ exit:()=>$('home').onclick(),
+ reset(){
+   fx.clear();sig.clear();casings.clear();
+   s.gcd=s.thrust=s.hot=s.heat=hintTime=0;s.firing=s.left=false;
+   $('announcer').classList.remove('show')
+ },
+ camera:frameGuns,resume:schedule
+});
+function rangeStep(dt){
+ const shooting=practice.firing;
+ const elapsed=shooting&&s.gcd>0&&s.gcd<=dt&&!s.hot?dt-s.gcd:0;
+ s.thrust=Math.max(0,s.thrust-dt*7);s.hot=Math.max(0,s.hot-dt);s.gcd=Math.max(0,s.gcd-dt);
+ s.firing=shooting&&!s.hot;
+ const stance=combatMotion(hero,index,s,dt,here().clone());
+ hero.userData.actuate?.(worldTime,0,stance,false);
+ if(s.firing)fire(elapsed);
+ coolBarrels(dt,shooting)
 }
 export function startImpact(spec,id){
  start({...spec,crit:0},id,1,IMPACT)
@@ -445,7 +483,7 @@ const showcase=impactView($,camera,{
 });
 function advanceShowcase(e,dt){
  clock+=dt;worldTime+=dt;
- fx.update(dt);sig.update(dt);wrecks.update(dt);shards.update(dt);
+ fx.update(dt);sig.update(dt);wrecks.update(dt);shards.update(dt);casings.update(dt);
  if(!e.alive)return;
  if(e.breakTime>0)stepEnemies(dt);
  else poseEnemy(e,dt,e.mesh.position.clone(),false,0)
@@ -457,7 +495,7 @@ function spawnDrill(n){
  s.v.set(0,0,0);s.kick.set(0,0,0);s.en=100;s.exhausted=false;
  s.slashGoal=null;s.pursuitQueued=false;s.explained=true;
  s.bladeTarget=null;releaseHold=refineAim=false;aimGrace=0;
- labels=[];fx.clear();sig.clear();shards.clear();wrecks.clear();
+ labels=[];fx.clear();sig.clear();shards.clear();casings.clear();wrecks.clear();
  here().set(...drill.start);
  const targets=drill.other?[drill.goal,drill.other]:[drill.goal];
  for(const [i,goal] of targets.entries()){
@@ -739,8 +777,11 @@ function track(dt,snap=false){
  camera.rotation.set(-pitch,-view,0,'YXZ');camera.updateMatrixWorld()
 }
 function stereo(point){
- const v=point.clone().sub(here()).setY(0);
- return clamp(v.dot(camRight())/Math.max(4,v.length()),-.85,.85)
+ // Use the actual camera axes, including a side-on view or an orbit.
+ const listener=mode==='impact'?camera.position:playerCenter();
+ const forward=camera.getWorldDirection(V()),right=V(-forward.z,0,forward.x);
+ const covered=zone===3&&blocked(listener,addY(point,.06));
+ return spatialCue(point,listener,right,forward,zone,covered)
 }
 // Each pilot has a fixed chance per connected hit. Slow time
 // has its own refractory period, independent of actual critical damage rolls.
@@ -882,12 +923,14 @@ function take(n,pos,source,projectile=null,origin=source?.mesh?.position){
  const bearing=source?.mesh?playerCenter().sub(center(source)):camForward().negate();
  const radial=origin&&origin!==source?.mesh?.position?here().clone().sub(origin).setY(0):null;
  const shove=incomingVector(projectile?.v||radial,bearing);
+ // A hit is heard at our armor, on the side the shot arrived from.
+ const hitSound=source||origin||projectile?stereo(playerCenter().addScaledVector(shove,-4)):0;
  impactMotion(hero,shove,clamp(n/157,.34,1),n>=145);
  s.kick.addScaledVector(shove.setY(0),Math.min(10,n*.063));
  if(origin||projectile)noteHit(s.bearings,clock,Math.min(s.hp,n),here(),origin,projectile?.v);
  else if(n>0)s.environmentHit=.32;
  s.hp=Math.max(0,s.hp-n);s.dmg=.32;s.od=Math.min(100,s.od+n/23);
- pulse(.22);fx.burst(pos||playerCenter(),'hit','#ff5645',.82);audio.sfx('damage',source?stereo(source.mesh.position):0);
+ pulse(.22);fx.burst(pos||playerCenter(),'hit','#ff5645',.82);audio.sfx('damage',hitSound);
  if(s.hp<=0){
    const hit=pos&&pos.distanceToSquared(playerCenter())>.15?pos:playerCenter().addScaledVector(shove,-1.06);
    shards.strike(hit,shove,1,pilot.tint,true,softEffects?'soft':'kill');
@@ -912,13 +955,17 @@ function ray(from,to,dmg,width,scale){
 }
 function rail(){
  if(s.charge<=0||s.gcd>0)return;
- const from=muzzle(),e=target||crosshair(assisted?2:1),to=e?center(e):freeAim(),q=s.charge;
- attackCue('primary',1,q);fx.burst(from,'muzzle',pilot.tint,.6+q*.8);ray(from,to,58+415*q*q,.36+q,.55+q*.88);audio.stop('charge');audio.sfx('rail');pulse(.06+.14*q,.036*q);s.gcd=.24;s.cadence=.24;s.charge=0;s.thrust=1;
+ const e=target||crosshair(assisted?2:1),to=e?center(e):freeAim(),q=s.charge;
+ attackCue('primary',1,q);const from=muzzle();fx.burst(from,'muzzle',pilot.tint,.6+q*.8);ray(from,to,58+415*q*q,.36+q,.55+q*.88);audio.stop('charge');audio.sfx('rail');pulse(.06+.14*q,.036*q);s.gcd=.24;s.cadence=.24;s.charge=0;s.thrust=1;
+}
+function coolBarrels(dt,shooting){
+ if(s.hot>0)s.heat=Math.min(s.heat,100*s.hot/1.86);
+ else if(!shooting||s.ult>0)s.heat=Math.max(0,s.heat-43*dt)
 }
 function fire(elapsed=0){
  if(waitWave>0||s.gcd>0||awaitSwitch()||s.slash>.075||s.hot>0||s.ult>0&&index<=1)return;
  if(index===1){if(!s.charge){s.charge=.015;audio.sfx('charge')}return}
- const e=target||crosshair(assisted?2:1),to=e?center(e):freeAim(),t=pilot.tint;
+ const e=trip===RANGE?null:target||crosshair(assisted?2:1),to=e?center(e):trip===RANGE?V(0,4.2,-55):freeAim(),t=pilot.tint;
  const u=hero.userData;
  s.left=!s.left;attackCue('primary',s.left?-1:1);const from=muzzle(s.left);
  if(index===0){
@@ -933,10 +980,12 @@ function fire(elapsed=0){
   // shot up to the next whole frame on lower refresh-rate displays.
   const period=s.ult>0?.059:pilot.interval;
   s.gcd=period-elapsed;
-  audio.sfx('twin',s.left?-.15:.15,period);
+  audio.sfx('twin',stereo(from).pan*.42,period);
+  casings.eject(hero,s.left?-1:1,s.v,softEffects);
+  if(trip===RANGE)practice.shot(s.left);
   const clear=clearShot(from,to,'twin');fx.burst(from,'muzzle',t,.44);
   if(e&&clear){e.marks=Math.min(12,e.marks+1);hurt(e,s.ult>0?36:25,false,'round',null,to.clone().sub(from))}
-  if(!s.ult){s.heat=Math.min(100,s.heat+3.64);if(s.heat>=100){s.hot=1.86;audio.sfx('vent');announce('과열 · Q로 냉각',.88)}}
+  if(!s.ult){s.heat=Math.min(100,s.heat+3.64);if(s.heat>=100){s.hot=1.86;audio.sfx('vent');if(trip!==RANGE)announce('과열 · Q로 냉각',.88)}}
   pulse(.024)
  }else{
   s.gcd=.325;audio.sfx('drone',s.left?-.28:.28);
@@ -1005,11 +1054,10 @@ function volley(){
  }else{
    if(!guideTarget())return;
    const alive=hostiles.filter(e=>{const p=project(center(e));return p&&p.x>=0&&p.x<=overlay.width&&p.y>=0&&p.y<=overlay.height&&e.alive&&!blocked(playerCenter(),center(e))});
-   audio.sfx('swarm');
    for(let j=0;j<pilot.missiles;j++){
      const sign=j%2?1:-1,goal=j<4?target:alive[j%alive.length]||target;
      const start=(sign>0?hero.userData.podL:hero.userData.podR).getWorldPosition(V());
-     missiles.push({p:start,v:camRight().multiplyScalar(sign*rand(9,20)).add(V(0,rand(8,16),0)).addScaledVector(camForward(),rand(4,13)),goal,age:-.06*j})
+     missiles.push({p:start,v:camRight().multiplyScalar(sign*rand(9,20)).add(V(0,rand(8,16),0)).addScaledVector(camForward(),rand(4,13)),goal,side:-sign,age:-.06*j})
    }
  }
  attackCue('volley');s.missile=pilot.reload;
@@ -1100,7 +1148,7 @@ function specials(dt){
    const final=s.hits>=9;
    s.cut=beginCut(final?'finish':'fury',s.hits%2===1);s.swing=.25;s.chain=final?3:1+(s.hits%2)
  }else if(index===1){
-   const from=muzzle(s.hits%2);ray(from,target?aim:freeAim(),131,3.1,1.42);pulse(.084);audio.sfx('salvo',s.hits%2?-.13:.13,.16)
+   const from=muzzle(s.hits%2);ray(from,target?aim:freeAim(),131,3.1,1.42);pulse(.084);audio.sfx('salvo',stereo(from).pan*.42,.16)
  }else if(index===2){
    audio.sfx('swarm');for(const e of hostiles)if(e.alive&&!blocked(playerCenter(),center(e))&&(e===target||e.marks||center(e).distanceTo(aim)<12)){sig.emit('inferno',playerCenter(),center(e),t,.81);hurt(e,185,true)}
  }else{
@@ -1256,7 +1304,7 @@ function stepPlayer(dt,elapsed=0){
  if(index===1&&s.charge>0){
   s.charge=Math.min(1,s.charge+dt*(s.fort>0?1.83:1.05));if(s.charge>=1||!shooting)rail()
  }
- if(index===2){if(s.hot>0)s.heat=Math.min(s.heat,100*s.hot/1.86);else if(!shooting||s.ult>0)s.heat=Math.max(0,s.heat-43*dt)}
+ if(index===2)coolBarrels(dt,shooting);
  specials(dt)
 }
 // Flying units commit to a trajectory. They cannot cancel a warning to
@@ -1384,7 +1432,7 @@ function stepEnemies(dt){
       if(e.attack===4){
        const at=addY(p,.1);sig.emit('shock',center(e),at,wave.boss.color);shocks.push({at,age:0,source:e});
        if(e.style===3&&phase)shocks.push({at,age:-.76,source:e,delayed:true});
-       audio.sfx('quake');pulse(.23,.095)
+       audio.sfx('quake',stereo(from));pulse(.23,.095)
       }else if(e.attack===3){
        e.rush=.39;e.struck=false;e.velocity=e.aim.clone().sub(p).setY(0).clampLength(6,28).multiplyScalar(2.73);audio.sfx('blade2',stereo(from));fx.burst(from,'boost','#ff3922',1)
       }else if(e.attack===2){
@@ -1442,7 +1490,7 @@ function stepEnemies(dt){
    ring.age+=dt;
    if(ring.age<0)continue;
    if(ring.delayed){
-    ring.delayed=false;sig.emit('shock',center(ring.source),ring.at,wave.boss.color);audio.sfx('quake')
+    ring.delayed=false;sig.emit('shock',center(ring.source),ring.at,wave.boss.color);audio.sfx('quake',stereo(ring.at))
    }
    if(!ring.hit&&!blocked(ring.at,playerCenter())&&here().y<2.05&&Math.abs(flatDist(here(),ring.at)-18*ring.age/1.3)<1){take(184,null,ring.source,null,ring.at);ring.hit=true}
  }
@@ -1461,6 +1509,8 @@ function stepProjectiles(dt){
  if(s.reflect.length)s.reflect=s.reflect.filter(m=>m.age<1.34);
  for(const m of missiles){
    m.age+=dt;if(m.age<=0)continue;
+   const launch=m.side&&!m.launched;
+   if(launch)(m.side<0?hero.userData.podL:hero.userData.podR).getWorldPosition(m.p);
    if(!m.goal.alive){
      // Keep the rocket's velocity and remaining lifetime when changing targets.
      let nearest=null,best=40*40;
@@ -1470,6 +1520,10 @@ function stepProjectiles(dt){
      }
      if(!nearest){m.expired=true;continue}
      m.goal=nearest
+   }
+   if(launch){
+     m.launched=true;podLaunch(hero,m.side);
+     audio.sfx('launch',stereo(m.p));fx.burst(m.p,'muzzle',pilot.tint,softEffects?.25:.47)
    }
    const dest=center(m.goal),old=m.p.clone(),delta=dest.clone().sub(m.p);
    rememberFlight(m,dt);
@@ -1796,6 +1850,7 @@ function draw(dt){
  }
  if(cpu){
    if(rockets?.visible)roots.push(rockets);
+   roots.push(...casings.roots());
    for(const r of roots)r.updateMatrixWorld(true);
    paintArena(cpu,camera,T,worldTime,skies);shadows(cast);
    if(zone===3){district.root.updateMatrixWorld(true);roots.push(district.root)}
@@ -1808,7 +1863,7 @@ function draw(dt){
  if(mode==='fight')environmentHud();
  if(mode==='sync'&&progress<3.25) syncRings();
  fx.draw(film,camera,worldTime,!!cpu,softEffects);sig.draw(film,camera,worldTime,ctx,softEffects);
- if(mode==='fight')sig.drawShots(ctx,camera,playerCenter(),danger,missiles,s.reflect,softEffects);
+ if(mode==='fight'||mode==='range')sig.drawShots(ctx,camera,playerCenter(),danger,missiles,s.reflect,softEffects);
  if(mode==="sync"){visorFlare();cinematic(ctx,panels[index],progress,index,pilot.tint)}
  if(mode==='fight'){const aligned=laserPreview();warnings();targeting(aligned);hud(aligned)}
  if(s.impact&&(mode==='fight'||mode==='paused'||mode==='ending'))drawImpact(ctx,camera,s.impact,project)
@@ -1865,9 +1920,14 @@ function frame(now){
    if(showcase.running){scheduled=true;requestAnimationFrame(frame)}
    return
  }
- worldTime+=dt;fx.update(dt);sig.update(dt);wrecks.update(dt);shards.update(dt);
+ worldTime+=dt;fx.update(dt);sig.update(dt);wrecks.update(dt);shards.update(dt);casings.update(dt);
  for(const label of labels)label.life-=dt;labels=labels.filter(a=>a.life>0);
- if(mode==='sync')sync(dt);
+ if(mode==='range'){
+   const steps=Math.ceil(dt*90);
+   for(let i=0;i<steps;i++)rangeStep(dt/steps);
+   practice.gauge(s.heat,s.hot)
+ }
+ else if(mode==='sync')sync(dt);
  else if(mode==='fight'){
    const steps=Math.ceil(dt*75);
    for(let i=0;i<steps&&mode==='fight';i++){
@@ -1995,15 +2055,16 @@ function retryLabel(){if(trip===TRAINING)return '다시 훈련';return retryRoun
 $('restart').onclick=()=>{if(!duel){start(pilot,index,difficulty,trip,null,retryRound());if(trip===TIMED)engage()}};
 $('reverse').onclick=()=>{clearInput();reverseField()};
 $('home').onclick=()=>{
+ if(mode==='range')practice.leave();
  if(duel){
   const previous=duel;duel=null;$('restart').hidden=false;$('home').textContent='격납고로 복귀';
   previous.link.leave();
  }
  review.bind(null,null,false);s.log=null;
  clean();film.clearRect(0,0,particles.width,particles.height);mode='menu';exitField();audio.mode('menu');$('overlay').hidden=$('hud').hidden=$('sync').hidden=true;$('menu').hidden=false;ctx.clearRect(0,0,overlay.width,overlay.height)};
-window.addEventListener('resize',()=>{if(mode!=='menu'&&(render||cpu)){resize();if(mode==='impact'){showcase.display();draw(0)}else if(mode==='paused'||mode==='result')draw(0)}});
-function unfocused(){clearInput();if(mode==='impact')showcase.pause();else if(!duel)pause()}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)unfocused()});window.addEventListener('blur',unfocused);
+window.addEventListener('resize',()=>{if(mode!=='menu'&&(render||cpu)){resize();if(mode==='range'){frameGuns(practice.close);draw(0)}else if(mode==='impact'){showcase.display();draw(0)}else if(mode==='paused'||mode==='result')draw(0)}});
+function unfocused(){clearInput();if(mode==='range')practice.blur();else if(mode==='impact')showcase.pause();else if(!duel)pause()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)unfocused();else if(mode==='range'&&practice.running)schedule()});window.addEventListener('blur',unfocused);
 function tap(code){
  if(mode!=='fight')return;
  if(code==='KeyZ'||code==='KeyX')switchContact(code==='KeyX'?1:-1);
@@ -2017,6 +2078,7 @@ function tap(code){
  }
 }
 window.addEventListener('keydown',e=>{
+ if(mode==='range'){practice.keydown(e);return}
  if(mode==='impact'){showcase.keydown(e);return}
  if(mode==='sync'&&['Escape','Space','Enter'].includes(e.code)&&!e.repeat){e.preventDefault();engage();return}
  if(e.code==='Escape'&&!e.repeat){if((mode==='paused'||mode==='result')&&review.back())return;if(mode==='paused')resume();else pause();return}
@@ -2025,7 +2087,7 @@ window.addEventListener('keydown',e=>{
  if((e.code==='Tab'||e.code==='KeyF')&&!e.repeat)toggleLock();
  if(!e.repeat)tap(e.code);keys.add(e.code)
 });
-window.addEventListener('keyup',e=>{keys.delete(e.code);if(mode==='fight'&&index===1&&e.code==='KeyJ'&&!down('Pointer'))rail()});
+window.addEventListener('keyup',e=>{keys.delete(e.code);if(mode==='range'&&e.code==='KeyJ')practice.release();if(mode==='fight'&&index===1&&e.code==='KeyJ'&&!down('Pointer'))rail()});
 const scope=tacticalRadar($('radar'),lockBtn,pointerDelta,()=>mode==='fight'&&$('overlay').hidden,selectContact,switchContact,toggleLock);
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('pointerdown',e=>{
