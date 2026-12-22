@@ -1,6 +1,6 @@
 import {TRAINING} from './chain.js';
 import {audio} from './audio.js';
-import {enterField,exitField,measure,reverseField} from './viewport.js';
+import {enterField,exitField,measure,reverseField,fullWindow} from './viewport.js';
 const $=id=>document.getElementById(id);
 measure();
 window.addEventListener('resize',()=>{if(!$('menu').hidden)measure()});
@@ -62,9 +62,16 @@ for(const name of ['fxVolume','musicVolume']){
  el.oninput=()=>{set();try{localStorage.setItem('rift3-'+name,el.value)}catch{}};
 }
 
-if(!document.fullscreenEnabled)$('full').hidden=true;
-$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('hint').textContent='브라우저에서 전체 화면을 허용해 주세요.'}};
-document.onfullscreenchange=()=>{$('full').title=document.fullscreenElement?'전체 화면 종료':'전체 화면';$('full').setAttribute('aria-label',$('full').title)};
+function syncFullscreen(){
+ const button=$('full'),active=!!document.fullscreenElement;
+ button.hidden=!document.fullscreenEnabled||(fullWindow.matches&&!active);
+ button.title=active?'전체 화면 종료':'전체 화면';
+ button.setAttribute('aria-label',button.title);
+}
+$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen({navigationUI:'hide'})}catch{$('hint').textContent='브라우저에서 전체 화면을 허용해 주세요.'}};
+document.addEventListener('fullscreenchange',syncFullscreen);
+fullWindow.addEventListener?.('change',syncFullscreen);
+syncFullscreen();
 const manual=$('guide').querySelector('.dialog');
 let guideFrom;
 function guideMode(touch){
