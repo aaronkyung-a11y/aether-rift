@@ -3,7 +3,7 @@ import {Box3,Vector3} from '../public/three.module.js';
 import {createMech} from '../public/mech.js';
 import {enemyMotion,impactMotion} from '../public/combat-motion.js';
 import {setCity,wallReaction} from '../public/cover.js';
-import {staggerPose,staggerWall} from '../public/stagger.js';
+import {staggerHit,staggerPose,staggerWall} from '../public/stagger.js';
 
 // Exercise every enemy silhouette, including the non-uniform thigh scales
 // of the specialists and all four layouts of the commander's shoulders.
@@ -120,7 +120,76 @@ for(const [type,size,style=0] of variants){
      prior=now
    }
  }
+ // World-space shots must pick the correct leg after a yaw change.
+ // Sample the real rig through a second hit and recovery, including a
+ // wall that arrives before and after the boots have stopped moving.
+ for(const hz of [30,60,144]){
+   for(const [x,z,wallAt] of [[1,0],[-1,0],[0,1],[0,-1],[-.6,.8],[.6,-.8],[-1,0,.035],[1,0,.41]]){
+     const note=label+' '+hz+' Hz, impulse '+[x,z,wallAt];
+     const edge=-17-x*2.5;
+     setCity(!!wallAt);
+     mesh.rotation.y=wallAt?0:hz===30?Math.PI/2:hz===60?-.84:Math.PI;
+     mesh.position.set(wallAt?edge-x*radius:3.4,0,wallAt?1:-5.2);
+     const base=mesh.position.clone(),rotation=mesh.quaternion.clone();
+     const dir=new Vector3(x,.2,z).applyQuaternion(rotation);
+     impactMotion(mesh,dir,1,true);
+     staggerHit(mesh,dir);
+     const side=x?Math.sign(x):-z,foot=side===1?1:0;
+     const local=part=>mesh.worldToLocal(part.getWorldPosition(new Vector3()));
+     let feet,prior,checked=false;
+     const frames=Math.ceil(hz*duration);
+     for(let n=1;n<=frames;n++){
+       const age=Math.min(n/hz,duration),t=age/duration;
+       if(wallAt&&n===Math.ceil(hz*duration*wallAt)){
+         const normal=new Vector3(-x,0,0);
+         staggerWall(mesh,normal,10,age,radius);
+         impactMotion(mesh,normal,1)
+       }
+       if(n===Math.round(frames*.32))impactMotion(mesh,dir.clone().negate(),.61);
+       foe.breakTime=duration-age;
+       foe.posture={remaining:foe.breakTime,refractory:n===frames?1:0};
+       enemyMotion(foe,1/hz,base);
+       const normal=n===frames?joints.map(j=>j.quaternion.clone()):null;
+       staggerPose(mesh,age,duration);
+       if(normal)for(const [i,joint] of joints.entries())assert.ok(joint.quaternion.equals(normal[i]),note+' final pose');
+       assert.ok(mesh.position.equals(base)&&mesh.quaternion.equals(rotation),note+' collider');
+       const now=u.ankles.map(local),knees=u.legs.map(h=>h.userData.knee.rotation.x);
+       for(const angle of knees)assert.ok(angle>0&&angle<2.28,note+' knee');
+       if(t>.18&&t<.77){
+         feet??=now;
+         for(const [i,a] of now.entries())assert.ok(a.distanceTo(feet[i])<1e-4,note+' planted slip');
+       }
+       if(t>.79)for(const [i,a] of now.entries())assert.ok(a.distanceTo(prior[i])<.35,note+' return snap');
+       prior=now;
+       if(n===Math.round(.092*frames)&&!wallAt){
+         assert.ok(now[foot].y>now[1-foot].y+.045,note+' wrong catching step');
+         if(!x)assert.ok(z*u.torso.rotation.x>.12,note+' axial shock');
+         if(!z)assert.ok(-x*u.torso.rotation.z>.15,note+' lateral shock')
+       }
+       if(n===Math.round(.59*frames)){
+         checked=true;
+         mesh.updateMatrixWorld(true);
+         for(const a of u.ankles){
+           const box=new Box3().setFromObject(a,true);
+           assert.ok(Math.abs(box.min.y)<1e-4,note+' ground');
+           if(wallAt)assert.ok(x>0?box.max.x<=edge:box.min.x>=edge,note+' facade')
+         }
+         const center=local(u.torso);
+         if(wallAt){
+           assert.ok(-side*center.x>.15,note+' chest against wall');
+           assert.ok(side*u.torso.rotation.z>.13,note+' wall roll')
+         }else{
+           assert.ok(knees[foot]>knees[1-foot]+.08,note+' weight on wrong knee');
+           assert.ok(side*center.x>.17,note+' body missed support');
+           if(!x)assert.ok(z*center.z>.26&&z*now[foot].z>.43,note+' axial catch');
+           if(!z)assert.ok(side*center.x>.32&&-side*u.torso.rotation.z>.25,note+' lateral catch')
+         }
+       }
+     }
+     assert.ok(checked);
+   }
+ }
  setCity(false);
  mesh.removeFromParent()
 }
-console.log('Enemy posture break, wall reaction and recovery passed for all '+variants.length+' frames');
+console.log('Directional breaks at 30/60/144 Hz, wall reaction and recovery passed for all '+variants.length+' frames');

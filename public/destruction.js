@@ -1,13 +1,12 @@
 import {makeFallenPilot} from './fallen-pilot.js';
 import {makeRelease} from './release.js';
-import {blocked,repel,groundAt,ledgeDrift} from './cover.js';
+import {blocked,repel,groundAt,ledgeDrift,wallReaction} from './cover.js';
 
 // Physical debris uses the live armor geometry in both renderers. Each wreck
 // owns its transforms and a single fading copy of each finish, never the buffers.
 export function makeWrecks(T,scene,fx,play){
   const live=[],hulls=new WeakMap(),owners=new WeakSet();
   const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
-  const rand=(a,b)=>a+(b-a)*Math.random();
   const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
   // Weld repeated triangle corners within two millimetres for collision.
   // Retaining the thin protrusions lets a gun barrel or fin rock onto its side.
@@ -22,6 +21,68 @@ export function makeWrecks(T,scene,fx,play){
     const packed=new Float32Array(points);
     hulls.set(geometry,packed);
     return packed;
+  }
+
+  // Enemy pauldrons are baked into the upper arm. Separate the original
+  // closed panels by shared corners so no triangle is duplicated or cut
+  // open. Reuse the resulting two buffers for every copy of this chassis.
+  const shoulders=new WeakMap();
+  function splitShoulder(geo){
+    if(shoulders.has(geo))return shoulders.get(geo);
+    const p=geo.attributes.position,count=p.count/3;
+    const parent=Int32Array.from({length:count},(_,i)=>i),corners=new Map();
+    function root(i){
+      while(i!==parent[i])i=parent[i]=parent[parent[i]];
+      return i
+    }
+    for(let i=0;i<p.count;i++){
+      const key=(Math.round(p.getX(i)*2048)*32768+Math.round(p.getY(i)*2048))*32768+Math.round(p.getZ(i)*2048);
+      const face=i/3|0,other=corners.get(key);
+      if(other===undefined)corners.set(key,face);
+      else parent[root(face)]=root(other)
+    }
+    const bounds=new Map(),v=vec(),sets=[[],[]];
+    for(let i=0;i<count;i++){
+      const id=root(i);
+      if(!bounds.has(id))bounds.set(id,new T.Box3());
+      for(let k=0;k<3;k++)bounds.get(id).expandByPoint(v.fromBufferAttribute(p,i*3+k))
+    }
+    for(let i=0;i<count;i++){
+      bounds.get(root(i)).getCenter(v);
+      // Preserve the elbow piston and the internal spherical bearing.
+      sets[+(v.y>-.22&&Math.abs(v.x)>.12||Math.abs(v.x)>.41)].push(i)
+    }
+    if(sets.some(faces=>!faces.length))return null;
+    const pair=sets.map(faces=>{
+      const part=new T.BufferGeometry();
+      for(const [name,attr] of Object.entries(geo.attributes)){
+        const n=attr.itemSize*3,out=new attr.array.constructor(n*faces.length);
+        for(let j=0;j<faces.length;j++){
+          const i=faces[j]*n;
+          out.set(attr.array.subarray(i,i+n),j*n)
+        }
+        part.setAttribute(name,new T.BufferAttribute(out,attr.itemSize,attr.normalized))
+      }
+      part.computeBoundingSphere();return part
+    });
+    shoulders.set(geo,pair);
+    return pair
+  }
+
+  function shedShoulder(w){
+    const side=w.struck,cap='armCap'+side;
+    if(!w.bones.has(cap)){
+      const arm=w.bones.get('arm'+side+'Plates')?.node;
+      if(!arm||arm.geometry.index)return;
+      const split=splitShoulder(arm.geometry);
+      if(!split)return;
+      arm.geometry=split[0];
+      const plate=new T.Mesh(split[1],arm.material);
+      plate.name=cap;plate.castShadow=arm.castShadow;plate.receiveShadow=arm.receiveShadow;
+      arm.add(plate);plate.updateMatrixWorld(true);
+      w.bones.set(cap,{node:plate})
+    }
+    return detach(w,cap,1.25)
   }
 
   function snapshot(original,w){
@@ -106,15 +167,20 @@ export function makeWrecks(T,scene,fx,play){
     const body=w.bones.get('body');
     if(body)body.node.position.copy(body.p).multiplyScalar(1-air);
     bend(w,'body',0,0,0,air);
-    const lean=-.14*reaction+.15*fail-.46*tilt-.93*drop+.08*spring;
-    frame.quaternion.copy(w.rest).multiply(qFall.setFromEuler(angle.set(lean,s*(.09*fail+.22*drop),s*(.15*fail+swing),'YXZ')));
+    // The initial impulse turns the chassis about its hips. As support
+    // fails, the failed knee and lower shoulder determine its final roll.
+    const kick=(reaction+.38*fail*(1-tilt))*w.leverage;
+    const lean=.24*w.local.z*kick+.15*fail-.46*tilt-.93*drop+.08*spring;
+    const yaw=s*(.09*fail+.22*drop)+w.torque*.37*(reaction+.6*fail)*(1-drop);
+    const roll=s*(.15*fail+swing)-.27*w.local.x*kick;
+    frame.quaternion.copy(w.rest).multiply(qFall.setFromEuler(angle.set(lean,yaw,roll,'YXZ')));
     pivotOffset.set(0,w.hips,0).applyQuaternion(frame.quaternion);
     const move=w.travel.clone().multiplyScalar(momentum);
     const skid=vecToWorld(w,-s*(.17*fail+.44*drop),0,-.23*tilt-.48*drop).multiplyScalar(w.scale);
     frame.position.x=move.x+skid.x-pivotOffset.x;
     frame.position.z=move.z+skid.z-pivotOffset.z;
     bend(w,'torso',w.local.z*.31*reaction+.31*fail-.22*tilt+.08*drop,
-      -s*(.23*reaction+.115*fail-.26*drop),s*(.17*reaction+.21*brace-.08*drop),ramp(w.age,0,.145));
+      w.torque*.26*reaction-s*(.115*fail-.26*drop),-.23*w.local.x*reaction+s*(.21*brace-.08*drop),ramp(w.age,0,.145));
     bend(w,'neck',-.32*reaction+.53*fail+.37*drop,-s*(.21*fail+.32*drop),s*.33*tilt,air);
     const open=ramp(t,.235,.575);
     w.open(open);
@@ -128,10 +194,11 @@ export function makeWrecks(T,scene,fx,play){
       bend(w,'hip'+d,deadLeg-.12*air+.14*reaction+w.angles[joint]*settle,d*(.18*load+.36*drop),d*(.123+.105*load+.12*drop+w.angles[joint+2]*settle),air);
       bend(w,'knee'+d,.19*air+knee+w.angles[joint+1]*settle,0,d*.16*drop,air);
       bend(w,'ankle'+d,0,0,0,air);
+      const blow=d===w.struck?reaction:0;
       const shoulder=w.bones.get('arm'+d);
       if(shoulder)shoulder.node.position.copy(shoulder.p).add(vec(d*.36*open,-.17*open,-.127*open));
-      bend(w,'arm'+d,-.21+.63*reaction-(failed?1.09:.2)*brace+(failed?.82:-.29)*drop,
-        d*(.18+.25*fail),d*(.24+.41*reaction+.41*tilt+(failed?-.61:.44)*drop),air);
+      bend(w,'arm'+d,-.21+.53*reaction-.52*blow*w.local.z-(failed?1.09:.2)*brace+(failed?.82:-.29)*drop,
+        d*(.18+.25*fail),d*(.24+.28*reaction+.54*blow+.41*tilt+(failed?-.61:.44)*drop),air);
       bend(w,'armCap'+d,0,0,0,air);
       bend(w,'wrist'+d,0,0,0,air);
       bend(w,'elbow'+d,-.44-.6*reaction-(failed?.25:.83)*fail+.17*drop,0,.12*d,air);
@@ -154,7 +221,7 @@ export function makeWrecks(T,scene,fx,play){
   function detach(w,name,energy,heavy=false){
     const obj=w.bones.get(name)?.node;
     if(!obj)return;
-    const coords=[],bounds=new T.Box3(),point=vec();
+    const anchor=obj.getWorldPosition(vec()),coords=[],bounds=new T.Box3(),point=vec();
     obj.traverse(n=>{
       w.bones.delete(n.name);
       if(!n.isMesh)return;
@@ -186,17 +253,21 @@ export function makeWrecks(T,scene,fx,play){
     radius=Math.sqrt(radius)+.02;
     inertia=Math.max(.045,1.95*inertia/pts.length);
 
-    const away=center.clone().sub(w.core);away.y=0;
-    if(away.lengthSq()<.04)away.set(rand(-1,1),0,rand(-1,1));
-    away.normalize();
+    const cap=name.startsWith('armCap');
+    const away=center.clone().sub(w.core).setY(0).normalize();
     const lateral=name.endsWith('-1')||name==='weaponL'?-1:1;
     const outward=vecToWorld(w,lateral,0,-.27);
     if(w.critical)energy*=1.18;
-    const velocity=away.multiplyScalar(.84*energy).addScaledVector(outward,1.9*energy)
-      .addScaledVector(w.dir,heavy?.61:1.49);
-    velocity.y=heavy?rand(-1.41,-.45):rand(.23,1.74)*energy;
-    const spin=vec(rand(-1,1),rand(-.5,.5),rand(-1,1)).normalize()
-      .multiplyScalar(rand(3,6.6)*(heavy?.57:1)*energy);
+    // Vent pressure ejects the loose shell, then the incoming impulse
+    // carries it past the victim. The hit's lever arm determines its spin.
+    const velocity=away.multiplyScalar(.84*energy).addScaledVector(outward,(cap?3.3:1.9)*energy)
+      .addScaledVector(w.impulse,heavy?.61:cap?3.24:2.04);
+    velocity.y+=heavy?-.96:(cap?3.48:1.21)*energy;
+    // Spin about the former mounting point, with an extra kick where
+    // the projectile struck. Replaying the same shot gives the same spin.
+    const spin=anchor.sub(center).cross(velocity);
+    const torque=w.contact.clone().sub(center).cross(w.impulse);
+    spin.addScaledVector(torque,energy*(cap?1.32:.42)).divideScalar(inertia+.12).clampLength(0,13);
     w.pieces.push({pivot,pts,radius,velocity,spin,inertia,heavy,bounces:0,sleep:false});
     return center;
   }
@@ -252,7 +323,7 @@ export function makeWrecks(T,scene,fx,play){
     if(t<1.73)loadBearing(w);
     if(!w.hit&&w.age>=.068){
       w.hit=true;
-      const a=location(w,'wing'+(-s));
+      const a=shedShoulder(w)||location(w,'arm'+w.struck);
       fx.burst(a,'explode','#ff7929',w.big?1.12:w.critical?.85:.64);
       play?.('rupture',a);
       if(w.big||w.critical)fx.burst(location(w,'arm'+s),'hit','#ffbc6b',1);
@@ -264,7 +335,7 @@ export function makeWrecks(T,scene,fx,play){
     if(!w.powerLoss&&w.age>=.153){
       w.powerLoss=true;
       w.core=location(w,'torso');
-      detach(w,'wing'+(-s),1.11);
+      detach(w,'wing'+w.struck,1.11);
       if(w.touch>.15)fx.burst(w.core,'hit','#ffad58',.7)
     }
     if(!w.landed&&t>=0){
@@ -279,7 +350,7 @@ export function makeWrecks(T,scene,fx,play){
       const pt=location(w,'knee'+(-s)).setY(w.ground+.06);
       fx.burst(pt,'land','#b19e8b',.79);fx.burst(pt,'hit','#feb662',.5);
       play?.('heavy',pt);
-      detach(w,'wing'+s,.59,true)
+      detach(w,'wing'+(-w.struck),.59,true)
     }
     if(t>=w.release){
       if(!w.origin)reveal(w);
@@ -326,6 +397,7 @@ export function makeWrecks(T,scene,fx,play){
   }
 
   const axis=vec(),up=vec(),arm=vec(),turn=new T.Quaternion();
+  const previous=vec(),next=vec();
   function impact(w,p,point,speed){
     if(w.impacts<=0||w.age<w.nextImpact||speed<5)return;
     w.impacts--;w.nextImpact=w.age+(w.big?.155:.16);
@@ -345,13 +417,23 @@ export function makeWrecks(T,scene,fx,play){
     const {pivot,velocity:v,spin}=p,pos=pivot.position,rot=pivot.quaternion;
     const drag=Math.exp(-h*.88);
     v.x*=drag;v.z*=drag;v.y-=34*h;
+    previous.copy(pos).add(w.group.position);
     pos.addScaledVector(v,h);
     const speed=spin.length();
     if(speed>.001){
       axis.copy(spin).multiplyScalar(1/speed);
       rot.premultiply(turn.setFromAxisAngle(axis,speed*h)).normalize();
     }
-    const x=pos.x+w.group.position.x,z=pos.z+w.group.position.z;
+    // Deflect fragments at the facade instead of letting them sink into
+    // a building. Constrain the centre, leaving the hull solve for landings.
+    next.copy(pos).add(w.group.position);
+    const wall=wallReaction(next,Math.min(.26,p.radius*.4),previous,v);
+    pos.copy(next).sub(w.group.position);
+    if(wall){
+      v.addScaledVector(wall.normal,wall.speed*(p.heavy?.17:.34));
+      spin.multiplyScalar(.73)
+    }
+    const x=next.x,z=next.z;
     const floorY=groundAt(x,z,w.ground+.1);
     if(pos.y+w.group.position.y>p.radius+floorY||x*x+z*z>49*49)return;
     // Solve the lowest vertex against the deck. Off-centre impulses
@@ -389,34 +471,42 @@ export function makeWrecks(T,scene,fx,play){
     for(const mat of w.finishes.values())mat.dispose();
     w.finishes.clear();w.pieces.length=0;w.bones.clear();
   }
-  function begin(root,direction,big=false,player=false,critical=false){
+  function begin(root,direction,big=false,player=false,critical=false,contact=null){
     if(!root||owners.has(root))return;
     owners.add(root);
     if(live.length>=4){
       const index=live.findIndex(a=>!a.big&&!a.player);
       discard(live.splice(Math.max(index,0),1)[0]);
     }
-    const dir=vec().copy(direction||vec(0,0,-1));
-    if(!Number.isFinite(dir.lengthSq())||dir.lengthSq()<1e-8)dir.set(0,0,-1);
-    dir.normalize();const vertical=dir.y;dir.y=0;
-    if(dir.lengthSq()<1e-8)dir.set(0,0,-1);
-    dir.normalize();
-    const w={group:new T.Group(),bones:new Map(),finishes:new Map(),pieces:[],big,player,critical,age:0,dir,vertical,
+    const impulse=vec().copy(direction||vec(0,0,-1));
+    if(!Number.isFinite(impulse.lengthSq())||impulse.lengthSq()<1e-8)impulse.set(0,0,-1);
+    impulse.normalize();
+    const w={group:new T.Group(),bones:new Map(),finishes:new Map(),pieces:[],big,player,critical,age:0,impulse,
       impacts:big?4:2,nextImpact:0,core:vec(),power:{value:1},release:.355};
     w.group.name='wreck';
     root.updateWorldMatrix(true,true);
     const frame=w.frame=snapshot(root,w);
     root.matrixWorld.decompose(w.group.position,frame.quaternion,frame.scale);
     frame.position.set(0,0,0);
-    w.local=dir.clone().applyQuaternion(frame.quaternion.clone().invert());
-    w.side=Math.abs(w.local.x)>.15?Math.sign(w.local.x):(Math.random()<.5?-1:1);
     w.scale=frame.scale.x;w.rest=frame.quaternion.clone();
+    const inverse=w.rest.clone().invert();
+    w.local=impulse.clone().applyQuaternion(inverse);
+    const torso=root.userData.torso.getWorldPosition(vec());
+    w.contact=contact&&Number.isFinite(contact.x+contact.y+contact.z)?vec().copy(contact):torso.clone();
+    const lever=w.contact.clone().sub(torso).applyQuaternion(inverse).divideScalar(w.scale);
+    w.torque=T.MathUtils.clamp((lever.z*w.local.x-lever.x*w.local.z)*.86,-1,1);
+    w.leverage=T.MathUtils.clamp(1+.27*lever.y,.42,1.32)*(big?.71:1);
+    // A broadside strips the near pauldron but topples the chassis away
+    // from the shooter. Axial shots buckle the knee below the actual hit.
+    w.struck=Math.abs(lever.x)>.11?Math.sign(lever.x):w.local.x>.08?-1:1;
+    w.side=-(Math.abs(w.local.x)>.35?Math.sign(w.local.x):w.struck);
     w.hips=w.bones.get('hip1').p.y*w.scale;
     w.ground=groundAt(w.group.position.x,w.group.position.z,w.group.position.y+.04);
     w.altitude=Math.max(0,w.group.position.y-w.ground);
     w.touch=Math.sqrt(w.altitude/12);
     w.duration=w.touch+(big?5.85:player?5.1:3.85);
-    const q=w.group.position.clone().addScaledVector(w.dir,(critical?1.22:.72)*(big?.57:1));
+    const q=w.group.position.clone().addScaledVector(w.impulse,(critical?1.22:.72)*(big?.57:1));
+    q.y=w.group.position.y;
     repel(q,.74,w.group.position);
     w.travel=q.sub(w.group.position).setY(0).clampLength(0,1.42);
     w.open=makeRelease(T,w.bones.get('torsoPlates').node);

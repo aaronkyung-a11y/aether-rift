@@ -175,6 +175,36 @@ function hostile(type,size,radius,style,hz){
    const name=part+side+'Plates';
    assert.ok(a.getObjectByName(name).matrixWorld.equals(b.getObjectByName(name).matrixWorld),tag+' no plate drift')
  }
+ if(type===3||type===8){
+   // V26 baselines in metres, at rest, turning along a wall and
+   // turning at its outer corner. Use every vertex of both shells.
+   const baseline=type===8?[.847,.886,.137]:
+     [[2.706,2.315,.397],[2.361,2.353,.550],[2.139,1.771,.259],[2.139,1.771,.259]][style];
+   const depths=[0,0,0];
+   const joints=prepareArmor(a);
+   for(let i=1;i<=hz*3;i++){
+     const t=i*dt,corner=i>2*hz;
+     for(const e of enemies){
+       const m=e.mesh,prev=m.position.clone();
+       m.position.set(right+radius,0,corner?back+radius:wall.z);
+       m.rotation.y=Math.PI+(i<=hz?0:corner?-Math.PI*.25+.85*Math.sin((t-2)*7):.7*Math.sin((t-1)*7));
+       enemyMotion(e,dt,i===1?m.position:prev);
+       m.userData.actuate(t,0,0,false)
+     }
+     foldArmor(a,dt);
+     a.updateMatrixWorld(true);b.updateMatrixWorld(true);
+     for(const [m,ref] of tracked)assert.ok(m.matrixWorld.equals(ref.matrixWorld),tag+' turning '+m.name);
+     for(const j of joints){
+       const anchor=j.bearing.axis.clone().negate();
+       const socket=anchor.clone().applyMatrix4(j.node.matrix);
+       assert.ok(socket.distanceTo(anchor)<.201,tag+' plate detached from elbow')
+     }
+     if(i===hz)depths[0]=measure(a,['arm'])[0];
+     if(i>hz)depths[corner?2:1]+=measure(a,['arm'])[0]/hz
+   }
+   if(hz===60)console.log(tag,'heavy shoulder rest/wall/corner',baseline,'->',depths.map(n=>+n.toFixed(3)));
+   for(const [index,value] of depths.entries())assert.ok(value<baseline[index]-.01,tag+' shoulder '+depths.join('/'))
+ }
  a.removeFromParent();b.removeFromParent()
 }
 for(const hz of [30,60,144]){

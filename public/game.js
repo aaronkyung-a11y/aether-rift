@@ -1,11 +1,12 @@
 import {TRAINING,CHAIN_WINDOW,FINISH_COLOR,drills,resetChain,beginLink,connect,expireCut,showLinks,trainingGoal} from './chain.js';
+import {IMPACT,impactView} from './impact-view.js';
 import {contacts,cycle,tacticalRadar} from './sensors.js';
 import {noteHit,drawBearings} from './bearings.js';
 import {foldArmor,prepareArmor} from './clearance.js';
 import {rememberFlight,ROCKET_SPEED,ROCKET_LIFE,ROUND_SPEED} from './tracers.js';
 import {traceLaser,emitLaser} from './laser.js';
 import {recorder,sampleRun} from './recorder.js';
-import {staggerPose,staggerWall} from './stagger.js';
+import {staggerPose,staggerWall,staggerHit} from './stagger.js';
 import {hullOffset,postureFor,advancePosture,strain,drawPosture,OPEN_BONUS} from './posture.js';
 import {decideHunter} from './hunters.js';
 import {TIMED,LIMIT,entryPoint,saveRun} from './sprint.js';
@@ -93,7 +94,7 @@ function mapRules(dt){
    fx.burst(v.at,'explode',storm?'#68e7ff':'#ff6120',storm?.93:1.42);pulse(.134,.085);audio.sfx('quake',stereo(v.at));
    if(flatDist(v.at,here())<v.r&&(storm||here().y<4.5))take(136);
    if(mode!=='fight')return;
-   for(const e of hostiles)if(e.alive&&flatDist(v.at,e.mesh.position)<v.r&&(storm||e.mesh.position.y<4.5))hurt(e,e.big?157:243,true,'environment')
+   for(const e of hostiles)if(e.alive&&flatDist(v.at,e.mesh.position)<v.r&&(storm||e.mesh.position.y<4.5))hurt(e,e.big?157:243,true,'environment',null,center(e).sub(v.at).setY(.5))
   }
  }
  vents=vents.filter(v=>v.time>-.67)
@@ -262,7 +263,7 @@ function pulse(a,b=0){
  if(mode==='sync')flash=Math.max(flash,Math.min(.155,b)*.74)
 }
 function project(pt,w=overlay.width,h=overlay.height){const q=pt.clone().project(camera);if(q.z>1||q.z< -1)return null;return {x:(1+q.x)*w/2,y:(1-q.y)*h/2,z:q.z}}
-function active(){return mode==='fight'||mode==='sync'||mode==='ending'}
+function active(){return mode==='impact'?showcase.running:mode==='fight'||mode==='sync'||mode==='ending'}
 function schedule(){if(!scheduled){lastTick=performance.now();scheduled=true;requestAnimationFrame(frame)}}
 export function start(spec,id,level=1,map=-1,link=null,from=1){
  duel=link?makeDuel(link):null;
@@ -271,7 +272,7 @@ export function start(spec,id,level=1,map=-1,link=null,from=1){
  $('pause').textContent=duel?'☰':'Ⅱ';
  $('pause').setAttribute?.('aria-label',duel?'대전 메뉴':'일시 정지');
  trip=map===TRAINING&&(duel||id!==0)?-1:map;
- operation=makeOperation(trip===TRAINING?3:trip===TIMED?0:trip);
+ operation=makeOperation(trip===TRAINING?3:trip===TIMED||trip===IMPACT?0:trip);
  firstRound=trip===-1&&[4,7,10].includes(from)?from:1;
  $('restart').textContent='다시 도전';
  firstDrill=trip===TRAINING&&from===drills.length?from:1;
@@ -285,7 +286,7 @@ export function start(spec,id,level=1,map=-1,link=null,from=1){
  hero.position.set(0,1.55,13);hero.rotation.y=Math.PI;hero.userData.assemble(0);body.rotation.y=Math.PI;
  s={links:0,buffer:0,finishFlash:0,finishes:0,bearings:[],environmentHit:0,vy:0,breaks:0,guards:0,pursuit:0,pursuitHits:0,pursuitQueued:false,evades:0,reflect:[],remaining:map===TIMED?LIMIT:0,strafe:0,warning:0,hp:spec.hp,en:100,od:0,ult:0,gcd:0,blade:0,missile:0,inv:0,thrust:0,slash:0,friction:0,dmg:0,score:0,kills:0,v:V(),lock:0,exhausted:false,perfect:0};
   Object.assign(s,{aimPoint:V(),firing:false,boostKick:0,dashing:false,kick:V(),bladeHits:0,hitWindow:0,critCount:0,impact:null,cinema:0,critLock:0,chain:0,chainTime:0,swing:0,parry:0,hot:0,heat:0,side:0,charge:0,fort:0,dodge:0,evade:0,well:0,cadence:1,duration:1});
- s.log=duel?null:[];
+ s.log=duel||trip===IMPACT?null:[];
  review.bind(s.log,pilot,map===TIMED);
  $('game').style.setProperty('--unit',pilot.tint);
  $('cutin').style.setProperty('--cel','url('+pilot.id+'-link.webp)');
@@ -293,7 +294,11 @@ export function start(spec,id,level=1,map=-1,link=null,from=1){
  $('overlay').hidden=$('hud').hidden=$('menu').hidden=true;$('sync').hidden=false;
  $('linkName').textContent=pilot.id.toUpperCase()+'  /  '+pilot.frame;$('linkState').textContent='신경 연결 중';$('progress').style.width='0%';
  $('bossHud').hidden=true;audio.start();
- if(duel||trip===TRAINING)engage();
+ if(trip===IMPACT){
+   mode='impact';$('sync').hidden=true;hero.visible=body.visible=false;
+   camera.fov=40;camera.updateProjectionMatrix();
+   s.explained=true;audio.mode('battle');showcase.start('Left')
+ }else if(duel||trip===TRAINING)engage();
  else {audio.mode('sync');audio.sfx('deploy')}
  schedule();
 }
@@ -411,6 +416,39 @@ function spawn(round){
   announce('WAVE  '+pad(round)+'  ·  '+zoneNames[zone],1.4)
  }
  if(jumped)track(1,true)
+}
+export function startImpact(spec,id){
+ start({...spec,crit:0},id,1,IMPACT)
+}
+const showcase=impactView($,camera,{
+ spawn(){
+   clean();freeze=clock=0;
+   s.score=s.kills=s.breaks=0;
+   here().set(0,0,14);
+   const e=enemy(V(),false,0);
+   e.mesh.position.set(0,0,0);e.mesh.rotation.y=0;
+   e.hp=e.max=850;e.cd=e.reboost=Infinity;
+   fx.clear();poseEnemy(e,1/75,V(),false,0);
+   return e
+ },
+ fire(e,dir,round){
+   const point=center(e).addScaledVector(dir,-1.02*e.size);
+   point.x+=dir.z*.55;point.y+=round?.28:-.16;
+   const from=point.clone().addScaledVector(dir,-12);
+   sig.emit('rail',from,point,'#8be8ff',round?1.18:.86);
+   fx.beam(from,point,'#b2faff',round?1.86:1.15,.16);
+   audio.sfx('rail',stereo(from));
+   hurt(e,round?480:420,true,'charged',point,dir)
+ },
+ resume:schedule,
+ exit:()=>$('home').onclick()
+});
+function advanceShowcase(e,dt){
+ clock+=dt;worldTime+=dt;
+ fx.update(dt);sig.update(dt);wrecks.update(dt);shards.update(dt);
+ if(!e.alive)return;
+ if(e.breakTime>0)stepEnemies(dt);
+ else poseEnemy(e,dt,e.mesh.position.clone(),false,0)
 }
 function spawnDrill(n){
  const drill=drills[n-1];
@@ -706,15 +744,23 @@ function stereo(point){
 }
 // Each pilot has a fixed chance per connected hit. Slow time
 // has its own refractory period, independent of actual critical damage rolls.
-function hurt(e,n,extra=false,kind='normal',contact=null){
+// Direction of travel is independent of lock-on. Never normalize a live
+// velocity or the shared direction of a penetrating shot in place.
+function incomingVector(travel,fallback){
+ if(travel?.lengthSq?.()>1e-7)return travel.clone().normalize();
+ return fallback.lengthSq()>1e-7?fallback.normalize():V(0,0,-1)
+}
+function hurt(e,n,extra=false,kind='normal',contact=null,travel=null){
  if(!e?.alive)return;
  const armor=duel?armorFactor(duel):1;
  if(!armor){fx.burst(center(e),'sync',duel.rival.tint,.4);audio.sfx('deflect',stereo(e.mesh.position));return}
  const melee=kind==='blade',strong=melee||kind==='perfect'||kind==='charged';
  const critical=!e.drill&&kind!=='environment'&&Math.random()<pilot.crit/100;
- const impact=contact?contact.clone():center(e).add(V(rand(-.36,.36),rand(-.16,.34),rand(-.28,.28)));
- const dir=center(e).sub(playerCenter()).normalize();
- const front=e.heavy&&dir.dot(V(sin(e.mesh.rotation.y),0,cos(e.mesh.rotation.y)))<-.63;
+ const chest=center(e),bearing=chest.clone().sub(playerCenter()).normalize();
+ const dir=duel?bearing:incomingVector(travel,bearing);
+ // Place untracked hits on the incoming face, rather than in the core.
+ const impact=contact?contact.clone():chest.addScaledVector(dir,-.94*e.size).add(V(rand(-.36,.36),rand(-.16,.34),rand(-.28,.28)));
+ const front=e.heavy&&bearing.dot(V(sin(e.mesh.rotation.y),0,cos(e.mesh.rotation.y)))<-.63;
  const exposed=kind!=='environment'&&e.posture?.remaining>0;
  const damage=Math.round(n*armor*(critical?critMultiplier:1)*(exposed?OPEN_BONUS:front&&!critical&&!strong?.73:1));
  const featured=critical&&s.critLock<=0;
@@ -746,7 +792,7 @@ function hurt(e,n,extra=false,kind='normal',contact=null){
      s.critLock=softEffects?1.24:1.46;freeze=Math.max(freeze,softEffects?.071:.145);
      s.cinema=s.slowDuration=softEffects?.165:lethal?.48:.415;
      s.impact=createImpact(impact,damage,index,pilot.tint,s.left?-1:1,lethal,softEffects);
-     shards.strike(impact,dir,e.size,pilot.tint,lethal);
+     shards.strike(impact,dir,e.size,pilot.tint,lethal,softEffects?'soft':undefined);
      if(!e.big&&!lethal&&!exposed){
        e.breakTime=e.heavy?.14:.235;
        e.rush=0;e.hop=null;e.jet=e.bank=e.hover=0;
@@ -759,7 +805,12 @@ function hurt(e,n,extra=false,kind='normal',contact=null){
    if(strong){freeze=Math.max(freeze,extra?.043:.024);pulse(extra?.16:.089)}
  }
  if(melee&&extra)fx.burst(impact,'blade',pilot.tint,.51);
- if(strain(e,n,kind,critical)){
+ const broken=strain(e,n,kind,critical);
+ if(!duel&&!featured&&(broken||e.hp<=0)){
+   shards.strike(impact,dir,e.size,pilot.tint,e.hp<=0,softEffects?'soft':broken?'break':'kill')
+ }
+ if(broken){
+   staggerHit(e.mesh,dir);
    s.breaks++;
    freeze=Math.max(freeze,softEffects?.035:.081);
    fx.contact('break',impact,dir,e.big?1:.78,zone);
@@ -783,7 +834,7 @@ function hurt(e,n,extra=false,kind='normal',contact=null){
  if(!duel&&e.hp<=0){
   e.alive=false;
   if(e.big)s.bossDeath=e.mesh.position.clone();
-  const casualty=wrecks.begin(e.mesh,center(e).sub(playerCenter()),e.big,false,critical);
+  const casualty=wrecks.begin(e.mesh,dir,e.big,false,critical,impact);
   if(e.big)s.lastWreck=casualty;
   s.kills++;s.score+=e.big?5500:700;
   fx.burst(center(e),'hit','#ff962e',e.big?1.36:.85);audio.sfx('explode',stereo(e.mesh.position));pulse(e.big?.48:.17,e.big?.42:.1);freeze=Math.max(freeze,e.big?.123:.049);
@@ -828,7 +879,9 @@ function take(n,pos,source,projectile=null,origin=source?.mesh?.position){
  }
  if(s.dmg>.175)return;
  n=Math.round(n*[.75,1,1.32][difficulty]*(s.fort>0?.34:s.ult>0?.65:1));
- const shove=source?.mesh?playerCenter().sub(center(source)).normalize():camForward().negate();
+ const bearing=source?.mesh?playerCenter().sub(center(source)):camForward().negate();
+ const radial=origin&&origin!==source?.mesh?.position?here().clone().sub(origin).setY(0):null;
+ const shove=incomingVector(projectile?.v||radial,bearing);
  impactMotion(hero,shove,clamp(n/157,.34,1),n>=145);
  s.kick.addScaledVector(shove.setY(0),Math.min(10,n*.063));
  if(origin||projectile)noteHit(s.bearings,clock,Math.min(s.hp,n),here(),origin,projectile?.v);
@@ -836,8 +889,9 @@ function take(n,pos,source,projectile=null,origin=source?.mesh?.position){
  s.hp=Math.max(0,s.hp-n);s.dmg=.32;s.od=Math.min(100,s.od+n/23);
  pulse(.22);fx.burst(pos||playerCenter(),'hit','#ff5645',.82);audio.sfx('damage',source?stereo(source.mesh.position):0);
  if(s.hp<=0){
-   const momentum=source?.mesh?playerCenter().sub(center(source)):camForward().negate();
-   s.lastWreck=wrecks.begin(hero,momentum,false,true);audio.sfx('explode');finish(false)
+   const hit=pos&&pos.distanceToSquared(playerCenter())>.15?pos:playerCenter().addScaledVector(shove,-1.06);
+   shards.strike(hit,shove,1,pilot.tint,true,softEffects?'soft':'kill');
+   s.lastWreck=wrecks.begin(hero,shove,false,true,false,hit);audio.sfx('explode');finish(false)
  }
 }
 function clearShot(from,to,kind){
@@ -853,7 +907,7 @@ function ray(from,to,dmg,width,scale){
  sig.emit('rail',from,end,pilot.tint,scale);fx.beam(from,end,pilot.tint,2*scale,.16);
  for(const e of hostiles)if(e.alive){
   const v=center(e).sub(from),t=v.dot(dir);
-  if(t>0&&t<=from.distanceTo(end)&&!blocked(from,center(e))&&v.addScaledVector(dir,-t).length()<e.size*1.3+width)hurt(e,dmg*(t>22?1.18:1),scale>=1,scale>=1.23?'charged':'normal')
+  if(t>0&&t<=from.distanceTo(end)&&!blocked(from,center(e))&&v.addScaledVector(dir,-t).length()<e.size*1.3+width)hurt(e,dmg*(t>22?1.18:1),scale>=1,scale>=1.23?'charged':'normal',from.clone().addScaledVector(dir,Math.max(0,t-e.size)),dir)
  }
 }
 function rail(){
@@ -881,13 +935,13 @@ function fire(elapsed=0){
   s.gcd=period-elapsed;
   audio.sfx('twin',s.left?-.15:.15,period);
   const clear=clearShot(from,to,'twin');fx.burst(from,'muzzle',t,.44);
-  if(e&&clear){e.marks=Math.min(12,e.marks+1);hurt(e,s.ult>0?36:25,false,'round')}
+  if(e&&clear){e.marks=Math.min(12,e.marks+1);hurt(e,s.ult>0?36:25,false,'round',null,to.clone().sub(from))}
   if(!s.ult){s.heat=Math.min(100,s.heat+3.64);if(s.heat>=100){s.hot=1.86;audio.sfx('vent');announce('과열 · Q로 냉각',.88)}}
   pulse(.024)
  }else{
   s.gcd=.325;audio.sfx('drone',s.left?-.28:.28);
   for(const hook of [u.podL,u.podR]){
-    const p=hook.getWorldPosition(V());const clear=clearShot(p,to,'drone');fx.burst(p,'muzzle',t,.55);if(e&&clear)hurt(e,42)
+    const p=hook.getWorldPosition(V());const clear=clearShot(p,to,'drone');fx.burst(p,'muzzle',t,.55);if(e&&clear)hurt(e,42,false,'normal',null,to.clone().sub(p))
   }
   pulse(.035)
  }
@@ -899,7 +953,11 @@ function bladeHit(e,amount,kind,point,contact){
  const strong=kind==='rush'||kind==='double'||kind==='finish';
  const cut=s.cut;
  if(cut.ordinal===2&&!cut.scored)cut.aim=target;
- hurt(e,amount,strong,'blade',point);
+ // Resolve part of the impulse along the contacted face of the blade.
+ // The attacker's advance still dominates a thrust or a glancing cut.
+ const drive=center(e).sub(playerCenter()).normalize();
+ if(contact?.normal)drive.addScaledVector(contact.normal,kind==='rush'?-.28:-.74);
+ hurt(e,amount,strong,'blade',point,drive);
  if(duel)return;
  if(connect(s,cut,e)){
    const switched=s.secondTarget&&s.secondTarget!==e;
@@ -941,7 +999,7 @@ function volley(){
    if(!marked.length){if(hintTime<=0)announce('쌍열포로 표식을 남기세요',.8);return}
    for(const e of marked){
      sig.emit('inferno',muzzle(),center(e),pilot.tint);const d=85+e.marks*42;if(e.marks>=10){s.inv=Math.max(s.inv,.26);s.od=Math.min(100,s.od+6)}e.marks=0;
-     for(const a of hostiles)if(a.alive&&center(a).distanceTo(center(e))<7&&!blocked(center(a),center(e)))hurt(a,a===e?d:d*.49,true)
+     for(const a of hostiles)if(a.alive&&center(a).distanceTo(center(e))<7&&!blocked(center(a),center(e)))hurt(a,a===e?d:d*.49,true,'normal',null,center(a).sub(center(e)).setY(0))
    }
    audio.sfx('explode');pulse(.15,.1);s.heat=Math.max(0,s.heat-43);if(s.hot>0)s.hot*=.5
  }else{
@@ -999,7 +1057,7 @@ function sword(){
   if(!shot.hits.length)return;
   emitLaser(hero,shot,pilot.tint,fx,sig);
   audio.sfx('rail');pulse(.14,.056);
-  for(const {enemy,point} of shot.hits)hurt(enemy,pilot.sword,true,'charged',point);
+  for(const {enemy,point} of shot.hits)hurt(enemy,pilot.sword,true,'charged',point,shot.dir);
   if(shot.hits.length>=2){
    cooldown-=2;
    announce(shot.hits.length+'기 관통 · 재사용 2초 단축',.93)
@@ -1027,7 +1085,7 @@ function specials(dt){
     p.lerp(s.gravity.clone().setY(p.y),1-Math.exp(-dt*4));
     repel(p,e.radius,old)
    }
-   if(!s.well)hurt(e,413,true)
+   if(!s.well)hurt(e,413,true,'normal',null,center(e).sub(s.gravity).setY(0))
   }
  }
  if(s.ult<=0)return;
@@ -1047,7 +1105,7 @@ function specials(dt){
    audio.sfx('swarm');for(const e of hostiles)if(e.alive&&!blocked(playerCenter(),center(e))&&(e===target||e.marks||center(e).distanceTo(aim)<12)){sig.emit('inferno',playerCenter(),center(e),t,.81);hurt(e,185,true)}
  }else{
   audio.sfx('nova');pulse(.19,.11);sig.emit('nova',addY(aim,21),aim,t,1.17);
-  for(const e of hostiles)if(e.alive&&center(e).distanceTo(aim)<16&&!blocked(center(e),aim))hurt(e,561,true)
+  for(const e of hostiles)if(e.alive&&center(e).distanceTo(aim)<16&&!blocked(center(e),aim))hurt(e,561,true,'normal',null,center(e).sub(aim).setY(0))
  }
 }
 // End the approach before the wrists cross at 270 ms. Blending the
@@ -1330,16 +1388,16 @@ function stepEnemies(dt){
       }else if(e.attack===3){
        e.rush=.39;e.struck=false;e.velocity=e.aim.clone().sub(p).setY(0).clampLength(6,28).multiplyScalar(2.73);audio.sfx('blade2',stereo(from));fx.burst(from,'boost','#ff3922',1)
       }else if(e.attack===2){
-        let hit=false;
+        let hit=null;
         for(const [i,point] of salvo(e).entries()){
          const origin=e.mesh.userData.mortars?.[i%2]?.getWorldPosition(V())||from;
          const surface=wallImpact(origin,point),at=surface||point;
          if(e.style===1)sig.tracer(origin,at,'drone',true);
          fx.burst(at,'explode','#ff4c25',e.style===1?.94:1.25);
-         if(!surface&&!blocked(at,playerCenter())&&flatDist(here(),at)<6.7&&here().y<3.9)hit=true;
+         if(!surface&&!blocked(at,playerCenter())&&flatDist(here(),at)<6.7&&here().y<3.9&&(!hit||flatDist(here(),at)<flatDist(here(),hit)))hit=at;
         }
         audio.sfx('explode',stereo(e.aim));pulse(.12);
-        if(hit)take(187,null,e);
+        if(hit)take(187,null,e,null,hit);
       }else if(e.attack===1){
         const beamDir=e.aim.clone().sub(from).normalize(),reach=Math.max(9,from.distanceTo(e.aim)+20);
         const len=wallImpact(from,from.clone().addScaledVector(beamDir,reach))?.distanceTo(from)??reach;
@@ -1397,7 +1455,7 @@ function stepProjectiles(dt){
    if(!clearShot(from,m.p)||!e.alive){m.age=2;continue}
    const to=center(e),pt=new T.Line3(from,m.p).closestPointToPoint(to,true,V());
    if(pt.distanceTo(to)<e.size*1.46&&!blocked(pt,to)){
-     m.age=2;hurt(e,m.n,true,'perfect',pt)
+     m.age=2;hurt(e,m.n,true,'perfect',pt,m.v)
    }
  }
  if(s.reflect.length)s.reflect=s.reflect.filter(m=>m.age<1.34);
@@ -1420,7 +1478,10 @@ function stepProjectiles(dt){
    if(!clearShot(old,m.p)||m.age>ROCKET_LIFE||m.p.y<0){m.expired=true;fx.burst(m.p,'explode','#ff7f35',.35);continue}
    const near=new T.Line3(old,m.p).closestPointToPoint(dest,true,V());
    if(near.distanceToSquared(dest)<1.6*1.6&&!blocked(near,dest)){
-     m.expired=true;fx.burst(dest,'explode','#ff973d',.49);hurt(m.goal,index===3?76:66,true);pulse(.07)
+     m.expired=true;
+     const impact=near.clone().lerp(dest,1-clamp(m.goal.size/Math.max(.01,near.distanceTo(dest)),0,1));
+     fx.burst(impact,'explode','#ff973d',.49);
+     hurt(m.goal,index===3?76:66,true,'normal',impact,m.v);pulse(.07)
    }
  }
  missiles=missiles.filter(m=>!m.expired);
@@ -1798,6 +1859,12 @@ function frame(now){
    dt*=1-.26*ease((age-.03)/.42)*(1-ease((age-1.27)/.62));
  }
  shake*=Math.exp(-9*delta);flash=Math.max(0,flash-delta*1.8);
+ if(mode==='impact'){
+   showcase.update(dt,advanceShowcase);
+   draw(dt);
+   if(showcase.running){scheduled=true;requestAnimationFrame(frame)}
+   return
+ }
  worldTime+=dt;fx.update(dt);sig.update(dt);wrecks.update(dt);shards.update(dt);
  for(const label of labels)label.life-=dt;labels=labels.filter(a=>a.life>0);
  if(mode==='sync')sync(dt);
@@ -1934,8 +2001,8 @@ $('home').onclick=()=>{
  }
  review.bind(null,null,false);s.log=null;
  clean();film.clearRect(0,0,particles.width,particles.height);mode='menu';exitField();audio.mode('menu');$('overlay').hidden=$('hud').hidden=$('sync').hidden=true;$('menu').hidden=false;ctx.clearRect(0,0,overlay.width,overlay.height)};
-window.addEventListener('resize',()=>{if(mode!=='menu'&&(render||cpu)){resize();if(mode==='paused'||mode==='result')draw(0)}});
-function unfocused(){clearInput();if(!duel)pause()}
+window.addEventListener('resize',()=>{if(mode!=='menu'&&(render||cpu)){resize();if(mode==='impact'){showcase.display();draw(0)}else if(mode==='paused'||mode==='result')draw(0)}});
+function unfocused(){clearInput();if(mode==='impact')showcase.pause();else if(!duel)pause()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)unfocused()});window.addEventListener('blur',unfocused);
 function tap(code){
  if(mode!=='fight')return;
@@ -1950,6 +2017,7 @@ function tap(code){
  }
 }
 window.addEventListener('keydown',e=>{
+ if(mode==='impact'){showcase.keydown(e);return}
  if(mode==='sync'&&['Escape','Space','Enter'].includes(e.code)&&!e.repeat){e.preventDefault();engage();return}
  if(e.code==='Escape'&&!e.repeat){if((mode==='paused'||mode==='result')&&review.back())return;if(mode==='paused')resume();else pause();return}
  if(mode!=='fight'||!$('overlay').hidden||e.metaKey||e.ctrlKey||e.altKey)return;

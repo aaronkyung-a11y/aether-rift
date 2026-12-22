@@ -5,6 +5,7 @@ import {Vector3} from './three.module.js';
 const V=(x=0,y=0,z=0)=>new Vector3(x,y,z),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const walls=blocks.map(({x,z,w,d,h})=>({l:x-w/2,r:x+w/2,f:z-d/2,b:z+d/2,h}));
 let enabled=false;
+export {enabled as cityEnabled};
 export function setCity(v){enabled=v}
 function entry(a,b,o,pad=0){
  let near=0,far=1;

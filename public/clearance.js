@@ -38,15 +38,15 @@ function outline(geometry){
 export function prepareArmor(unit){
  if(rigs.has(unit))return rigs.get(unit);
  const joints=[],u=unit.userData;
- function hinge(node,parts,sign,shoulder=false,spindle=null){
+ function hinge(node,parts,sign,shoulder=false,spindle=null,bearing=null){
    const surfaces=parts.map(p=>{
      const mesh=p.isMesh?p:p.getObjectByName(p.name+'Plates');
      const points=outline(mesh.geometry);
      return {mesh,points,live:spindle?null:points.map(()=>new Vector3())}
    });
    const range=shoulder?capStops:parts.length>1?[...stops,stop(-sign*1.08),stop(-sign*1.32)]:stops;
-   joints.push({node,surfaces,sign,range,angle:0,spindle,shoulder,
-     rest:node.position.clone(),offset:new Vector3(),travel:spindle ? .15 : shoulder ? .32 : .25})
+   joints.push({node,surfaces,sign,range,angle:0,spindle,shoulder,bearing,
+     rest:node.position.clone(),offset:new Vector3(),travel:bearing ? .20 : spindle ? .15 : shoulder ? .32 : .25})
  }
  for(let i=0;i<2;i++){
    const sign=i?1:-1,arm=u.arms[i],cap=arm.getObjectByName('armCap'+sign);
@@ -56,7 +56,10 @@ export function prepareArmor(unit){
      // that shell on the shoulder-to-elbow axis, never the arm rig.
      const shell=arm.getObjectByName('arm'+sign+'Plates');
      const spindle=arm.userData.elbow.position.clone().normalize().negate();
-     hinge(shell,[shell],sign,true,spindle)
+     const bearing=u.type===3||u.type===8?{
+       axis:arm.userData.elbow.position.clone().negate(),tilt:new Quaternion()
+     }:null;
+     hinge(shell,[shell],sign,true,spindle,bearing)
    }
    // Exclude the entire bearing for powered and spine-mounted weapons.
    const wing=u.wings[i];
@@ -72,7 +75,7 @@ export function prepareArmor(unit){
 // Turn each rigid assembly around its own bearing. Use the worst contact
 // against the finite facade, including the other face at a street corner.
 // A small cost on travel discourages switching sides at a grazing angle.
-const goal=new Vector3(),point=new Vector3();
+const goal=new Vector3(),point=new Vector3(),tilt=new Quaternion();
 function sweep(joint){
  const {node,surfaces,sign,angle,spindle}=joint;
  node.updateWorldMatrix(true,false);
@@ -138,7 +141,7 @@ export function foldArmor(unit,dt){
  if(!joints&&!near.length)return;
  joints??=prepareArmor(unit);
  for(const joint of joints){
-   const {node,offset,rest,spindle}=joint;
+   const {node,offset,rest,spindle,bearing}=joint;
    // Caps and wings have already been animated. Only the hostile shell
    // retains a local turn from the previous tick.
    node.position.copy(rest);
@@ -150,8 +153,27 @@ export function foldArmor(unit,dt){
    node.position.add(offset);
    const step=(target-joint.angle)*(1-Math.exp(-dt*(target?19:10)));
    joint.angle+=Math.max(-9*dt,Math.min(step,9*dt));
-   if(Math.abs(joint.angle)<.001){joint.angle=0;continue}
-   if(spindle){node.quaternion.setFromAxisAngle(spindle,joint.angle);continue}
+   if(Math.abs(joint.angle)<.001)joint.angle=0;
+   if(spindle){
+     node.quaternion.setFromAxisAngle(spindle,joint.angle);
+     // Artillery and command shells can pivot about the elbow as well
+     // as twist around the upper arm. Apply R*v-v at the shoulder so
+     // that this extra tilt never separates the plate from the elbow.
+     if(bearing){
+       const {axis,tilt:q}=bearing;
+       tilt.identity();
+       if(goal.lengthSq()){
+         point.copy(axis).addScaledVector(goal,2.3).normalize();
+         tilt.rotateTowards(turn.setFromUnitVectors(spindle,point),.34)
+       }
+       q.slerp(tilt,1-Math.exp(-dt*(goal.lengthSq()?19:10)));
+       if(q.w>1-1e-8)q.identity();
+       node.quaternion.premultiply(q);
+       node.position.add(point.copy(axis).applyQuaternion(q).sub(axis))
+     }
+     continue
+   }
+   if(!joint.angle)continue;
    node.parent.getWorldQuaternion(parent);
    axis.set(0,1,0).applyQuaternion(parent.invert());
    node.quaternion.premultiply(turn.setFromAxisAngle(axis,joint.angle))
