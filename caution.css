@@ -1,0 +1,70 @@
+#guide #alertOpen{
+ display:inline-flex;align-items:center;justify-content:center;gap:.52em;min-height:38px;margin-top:.66em;
+ padding:.36em 1.14em;background:linear-gradient(111deg,#ffba6e,#ff813b);color:#221307;font-size:1em;font-weight:850;
+ border:1px solid #ffd59c;border-radius:3px
+}
+#alertOpen svg{width:1.24em;height:1.24em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+#guide #alertOpen:is(:hover,:focus-visible){filter:brightness(1.13)}
+#guide #alertOpen.shortcut{outline:2px solid #ffe7c0;outline-offset:2px}
+#guide #rangeOpen{background:#132635;border-color:#6fa0b5;color:#dcf7ff}
+#guide #soundOpen{background:#132635;border-color:#6fa0b5;color:#dcf7ff}
+@media(max-height:490px),(max-width:810px){
+ #guide #alertOpen{min-height:34px;margin-top:5px}
+}
+#threatPanel{
+ --signal:#ffac55;position:absolute;z-index:34;pointer-events:none;left:50%;top:22.8%;transform:translate(-50%,-50%);
+ display:flex;align-items:center;justify-content:center;gap:.62em;height:2.55em;padding:0 1.32em .08em;
+ background:linear-gradient(108deg,#151e29f7,#23181afa 42%,#121c28f7);font-size:clamp(13px,calc(var(--sh)*.024),21px);
+ clip-path:polygon(.7em 0,100% 0,calc(100% - .7em) 100%,0 100%);border-top:2px solid var(--signal);
+ font-weight:750;color:#f7fbff;letter-spacing:-.025em;white-space:nowrap
+}
+#threatPanel.rise{--signal:#82eeff;background:linear-gradient(111deg,#082436f7,#0b2537fa,#051822fa)}
+#threatPanel.demo{top:20%;font-size:clamp(14px,calc(var(--sh)*.031),24px)}
+#threatNeedle{display:flex;align-items:center;justify-content:center;width:1.54em;height:1.54em}
+#threatNeedle svg{width:1.4em;height:1.4em;fill:var(--signal)}
+#threatAction{color:var(--signal);font-size:1.18em;font-weight:900}
+#threatClock{font-size:.94em;min-width:2.5em;font-variant-numeric:tabular-nums;text-align:right}
+#threatLife{background:var(--signal);height:3px;position:absolute;left:0;bottom:0;width:100%;transform-origin:0 50%}
+#hud.caution #announcer,#hud.caution #aimGuide{visibility:hidden}
+#game.handheld #threatPanel:not(.demo){top:24%}
+#game.handheld.shortField #threatPanel:not(.demo){top:25.5%;font-size:clamp(11px,calc(var(--sh)*.0355),14px)}
+#game:not(.handheld) #hud:has(#bossHud:not([hidden]))~#threatPanel:not(.demo){top:max(154px,22.8%)}
+#practiceAlerts{display:flex;position:relative;flex:1;flex-direction:column;justify-content:flex-start;min-height:0}
+.compareBar,.drillCount{position:absolute;top:calc(var(--sh)*.033);display:flex;flex-direction:column;gap:.44em;text-shadow:0 2px 5px #03111f}
+#practiceAlerts small{font-size:.81em;line-height:1.4;letter-spacing:.08em;color:#ffdab2;text-shadow:0 1px 3px #082038,0 2px 8px #000}
+.compareBar{left:0}
+.compareBar div{display:flex;gap:.31em}
+#practiceAlerts .compareBar button{font:800 .9em Arial;padding:0 .94em;height:max(32px,calc(var(--bh)*.84))}
+.drillCount{right:0;align-items:flex-end;font-variant-numeric:tabular-nums;font-weight:800}
+.drillCount b{font:italic 900 1.82em/1 Arial;letter-spacing:-.04em;vertical-align:-.07em;margin-left:.24em}
+#alertStatus{
+ position:absolute;top:calc(var(--sh)*.101);left:50%;transform:translate(-50%,-50%);text-align:center;
+ text-shadow:0 2px 5px #060e1b,0 1px 14px #010611;white-space:nowrap;pointer-events:none
+}
+#alertStatus.live{visibility:hidden}
+#alertStatus h2{font-weight:900;font-size:1.48em}
+#alertStatus span{font-size:.93em;font-weight:700;color:#e0eef7}
+#alertStatus.waiting{top:auto;bottom:calc(var(--bh)*1.55);transform:translateX(-50%);background:linear-gradient(90deg,transparent,#051122dc 22% 78%,transparent);padding:.48em 4em .65em}
+#practiceAlerts footer{display:flex;align-items:center;gap:.53em;margin-top:auto}
+#practiceAlerts footer button{font-size:1.1em;height:calc(var(--bh)*1.17);min-width:8em}
+#practiceAlerts #alertStart{margin-right:auto}
+#practiceAlerts #alertDodge{border-color:#ffb263;background:#442515e8;color:#ffe5c1}
+#practiceAlerts #alertRise{border-color:#8be9ff;background:#0e3042eb;color:#ccf7ff}
+#practiceAlerts footer button:disabled:not([aria-pressed=true]){background:#101c2ad9;color:#9bb3c6;border-color:#90b0c366;cursor:default}
+#practiceAlerts footer button[aria-pressed=true]{box-shadow:inset 0 -3px currentColor}
+#practiceAlerts kbd{font:700 .64em/1.2 Arial;padding:.32em .47em;border:1px solid #d7f6ff7d;border-radius:3px}
+#game.handheld #practiceAlerts kbd{display:none}
+#game.handheld #practiceView header button{padding:0 .81em}
+#game.handheld #practiceExit{padding:0}
+#game.handheld #practiceAlerts footer button{min-width:7.25em}
+#game.handheld #threatPanel.demo{top:23%;font-size:clamp(12px,calc(var(--sh)*.038),18px)}
+#game.handheld #alertStatus:not(.waiting){top:calc(var(--sh)*.09)}
+#game.smallField #practiceView header button{padding:0 .42em}
+#game.smallField #practiceView header,#game.smallField .prTabs{gap:.3em}
+#game.smallField #practiceAlerts footer button{min-width:0;padding:0 1.1em}
+#game.smallField #alertStatus.waiting{padding-inline:2em}
+#game.smallField #practiceAlerts .compareBar button{min-width:36px;padding:0 .64em}
+#game.smallField #practiceAlerts small{letter-spacing:0;font-size:.77em}
+#game.smallField #alertStatus:not(.waiting) h2{font-size:1.27em}
+#game.smallField #alertStatus:not(.waiting) span{font-size:.86em}
+#game.smallField #threatPanel.demo{padding-inline:1em;gap:.36em}

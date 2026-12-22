@@ -1,3 +1,4 @@
+import {armorLight,armorLightGLSL} from './armor-light.js';
 import {longsword} from './longsword.js';
 import {livery} from './court10.js';
 import {salet10} from './salet10.js';
@@ -36,12 +37,14 @@ const palette=[
 // The grain follows the articulated part in object space. Fade the fine tooling
 // below one screen pixel to avoid the crawling highlights of distant units.
 const frameSkin=new T.MeshStandardMaterial({vertexColors:true});
+frameSkin.userData.frameMetal=true;
 frameSkin.onBeforeCompile=function(shader){
+ shader.uniforms.armorLight=armorLight;
  shader.uniforms.armorCharge=this?.userData?.armorCharge||{value:1};
  const vary='varying vec3 vFabFinish; varying vec3 vToolPos;\n';
  shader.vertexShader='attribute vec3 fabFinish; '+vary+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vFabFinish=fabFinish; vToolPos=position;');
  shader.uniforms.armorReflection={value:this?.bayReflection||scene.userData.armorReflection||null};
- shader.fragmentShader='uniform float armorCharge; uniform sampler2D armorReflection;\n'+vary+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+ shader.fragmentShader='uniform float armorLight; uniform float armorCharge; uniform sampler2D armorReflection;\n'+vary+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
     #include <emissivemap_fragment>
     float grainAxis=dot(vToolPos,vec3(27.16,213.9,30.7));
     // Fine brushed steel resolves only on nearby armour. Keep the object
@@ -84,6 +87,7 @@ frameSkin.onBeforeCompile=function(shader){
     outgoingLight+=enamel*(coat*(.58-.42*roughnessFactor)+vec3(.045,.071,.105)*fresnel);
     outgoingLight+=enamel*glint*glintColor*metalnessFactor*(1.-roughnessFactor)*(.108+.19*fresnel);
 
+    ${armorLightGLSL}
     #include <opaque_fragment>
   `);
 };

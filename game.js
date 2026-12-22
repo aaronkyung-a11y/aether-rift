@@ -1,5 +1,9 @@
 import {TRAINING,CHAIN_WINDOW,FINISH_COLOR,drills,resetChain,beginLink,connect,expireCut,showLinks,trainingGoal} from './chain.js';
 import {RANGE,practiceRoom} from './practice.js';
+import {alertDrill} from './alert-drill.js';
+import {cautionPanel} from './caution.js';
+import {nextThreat} from './threats.js';
+import {setArmorLight} from './armor-light.js';
 import {spatialCue} from './acoustics.js';
 import {makeCasings} from './casings.js';
 import {IMPACT,impactView} from './impact-view.js';
@@ -33,7 +37,16 @@ import {audio} from './audio.js';
 const $=id=>document.getElementById(id), V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=T.MathUtils.clamp,
   sin=Math.sin,cos=Math.cos, PI=Math.PI, rand=(a,b)=>a+(b-a)*Math.random(),ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)},
   addY=(v,y)=>v.clone().add(V(0,y,0)),wrap=a=>Math.atan2(sin(a),cos(a)),pad=n=>('0'+Math.floor(n)).slice(-2),timeLabel=t=>pad(t/60)+':'+pad(t%60);
-const review=recorder($);
+const review=recorder($),caution=cautionPanel($);
+function updateCaution(){
+ const incoming=duel||waitWave||trip===TRAINING?null:nextThreat(hostiles,vents,shocks,zone,here(),playerCenter(),center,salvo,blocked);
+ caution.show(incoming,here(),camera);
+ if(caution.firstCue(incoming)){
+   const ground=incoming.kind==='lava'||incoming.kind==='storm';
+   audio.sfx('alarm',ground?0:stereo(incoming.source));
+   if(incoming.kind==='shock'&&incoming.owner.mesh)incoming.owner.warnedCycle=incoming.owner.cycle
+ }
+}
 const PURSUIT_WINDOW=2, PURSUIT_DAMAGE=310, PURSUIT_COLOR='#72eaff';
 function recordFrame(force=false){
  if(!s?.log)return;
@@ -82,7 +95,7 @@ function mapRules(dt){
   const second=others.length?others[Math.floor(rand(0,others.length))].mesh.position.clone().setY(.145):null;
   vents.push({at:base,time:1.48,r:storm?4.2:5.15});
   if(second&&flatDist(base,second)>11)vents.push({at:second,time:1.48,r:4.75});
-  audio.sfx('alarm');if(hintTime<=0)announce(storm?'낙뢰 · 원 밖으로 회피':'용암 분출 · 원 밖으로 회피',.85)
+  if(hintTime<=0)announce(storm?'낙뢰 · 원 밖으로 회피':'용암 분출 · 원 밖으로 회피',.85)
  }
  for(const v of vents){
   const prev=v.time;v.time-=dt;
@@ -166,7 +179,21 @@ $('aimMode').onchange=e=>{
  assisted=e.target.value==='assist';keep('aim',e.target.value);
  if(mode==='paused')pauseHelp()
 };
+let alertAudio=true,armorReflection=true;
+function applyReadability(){
+ audio.alertMix(alertAudio);setArmorLight(armorReflection)
+}
+$('alertMode').onchange=e=>{
+ alertAudio=e.target.value!=='classic';keep('alarm',e.target.value);applyReadability()
+};
+$('armorMode').onchange=e=>{
+ armorReflection=e.target.value!=='classic';keep('armor',e.target.value);applyReadability();
+ if(mode==='paused')draw(0)
+};
 function restorePrefs(){
+ alertAudio=pref('alarm','enhanced')!=='classic';armorReflection=pref('armor','enhanced')!=='classic';
+ $('alertMode').value=alertAudio?'enhanced':'classic';$('armorMode').value=armorReflection?'enhanced':'classic';
+ applyReadability();
  assisted=pref('aim','assist')!=='manual';$('aimMode').value=assisted?'assist':'manual';
  preference=pref('video','auto');softEffects=pref('effects','normal')==='light';
  $('qualityMode').value=preference;
@@ -256,6 +283,7 @@ function cancelCharge(){
 }
 function clearInput(){scope.reset();if(s)s.buffer=0;cancelCharge();drag=triggerDrag=null;aimGrace=0;releaseHold=refineAim=false;keys.clear();pressEvents.clear();touch.x=touch.y=0;$('stick').style.transform='translate(-50%,-50%)';document.querySelectorAll('.down').forEach(b=>b.classList.remove('down'));joystickId=null}
 function clean(){
+ caution.clear();
  wrecks.clear();shards.clear();casings.clear();
  for(const unit of [hero,body,...hostiles.map(e=>e.mesh)])if(unit)scene.remove(unit);
  hostiles=[];missiles=[];danger=[];labels=[];target=boss=null;fx.clear();sig.clear();shocks=[];clearInput();
@@ -303,7 +331,7 @@ export function start(spec,id,level=1,map=-1,link=null,from=1){
    stage=1;s.explained=true;
    hero.position.set(0,0,0);hero.userData.assemble(1);
    s.aimPoint.set(0,4.2,55);
-   practice.enter(from===2)
+   practice.enter(from===2,from===3)
  }else if(trip===IMPACT){
    mode='impact';$('sync').hidden=true;hero.visible=body.visible=false;
    camera.fov=40;camera.updateProjectionMatrix();
@@ -428,30 +456,111 @@ function spawn(round){
  if(jumped)track(1,true)
 }
 export function startRange(spec,sound=false){
- start(spec,2,1,RANGE,null,sound?2:1)
+ start(spec,2,1,RANGE,null,sound==='alert'?3:sound?2:1)
 }
+// Keep both silhouettes clear of the controls and face the deck's setting sun.
+let sentinel=null;
+const padTarget=V(4,0,-12),padCenter=V(0,4,0);
+function resetRange(){
+ caution.hide();fx.clear();sig.clear();casings.clear();
+ s.gcd=s.thrust=s.hot=s.heat=s.strafe=s.boostKick=s.side=hintTime=0;
+ s.firing=s.dashing=s.left=false;s.v.set(0,0,0);
+ here().set(0,0,0);hero.rotation.y=PI;s.aimPoint.set(0,4.2,55);
+ jets(hero,false,0);
+ $('announcer').classList.remove('show');
+ if(sentinel){sentinel.tele=sentinel.hit=0;sentinel.mesh.position.copy(padTarget)}
+}
+const drill=alertDrill($,{
+ exit:()=>$('home').onclick(),
+ resume(){audio.start();schedule()},
+ compare(enhanced){
+   audio.alertMix(enhanced);setArmorLight(enhanced);
+   if(drill.paused)draw(0)
+ },
+ restore:applyReadability,
+ reset(){audio.mode('range');resetRange()},
+ quiet(){caution.hide();audio.mode('range')},
+ sound(){audio.sfx('alarm',stereo(center(sentinel)))},
+ signal(kind,duration){
+   const e=sentinel;
+   e.attack=kind==='beam'?1:4;e.wait=e.tele=duration;e.aim=padCenter.clone();
+   audio.sfx('alarm',stereo(center(e)));
+   if(kind==='shock'){
+     const origin=addY(e.mesh.position,.1);
+     // The training wave reaches the pad as the response window closes.
+     sig.emit('shock',center(e),origin,'#ff6038',padTarget.length()*1.3/(18*duration))
+   }
+ },
+ boost(){
+   s.boostKick=1;audio.sfx('boost');fx.burst(playerCenter(),'boost',pilot.tint,.64)
+ },
+ resolve(kind,hit){
+   const e=sentinel;e.tele=0;
+   const from=e.mesh.userData.muzzle.getWorldPosition(V());
+   if(kind==='beam'){
+     const end=padCenter.clone().sub(from).setLength(from.distanceTo(padCenter)+8).add(from);
+     sig.emit('laser',from,end,'#ff5430',1.18);audio.sfx('crack',stereo(from))
+   }else audio.sfx('quake',stereo(e.mesh.position));
+   if(hit){
+     const dir=padCenter.clone().sub(from).normalize();
+     impactMotion(hero,dir,.63,false);
+     fx.burst(playerCenter(),'hit','#ff7249',.83);
+     audio.sfx('damage',stereo(playerCenter().addScaledVector(dir,-4)))
+   }
+   caution.hide()
+ }
+});
 function frameGuns(close){
+ if(drill.active){
+   camera.fov=46;camera.updateProjectionMatrix();
+   const scale=Math.max(1,1.53/camera.aspect);
+   camera.position.set(7.3*scale,6.05,11.7*scale);
+   camera.lookAt(1.6,3.68,-5.8);camera.updateMatrixWorld();return
+ }
  const scale=Math.max(1,1.46/camera.aspect);
  camera.fov=close?27:40;camera.updateProjectionMatrix();
  camera.position.set((close?9.2:12.55)*scale,close?4.62:5.14,(close?.86:5.6)*scale);
  camera.lookAt(0,close?4.04:3.27,close?-2.9:-3.37);camera.updateMatrixWorld()
 }
 const practice=practiceRoom($,{
- exit:()=>$('home').onclick(),
- reset(){
-   fx.clear();sig.clear();casings.clear();
-   s.gcd=s.thrust=s.hot=s.heat=hintTime=0;s.firing=s.left=false;
-   $('announcer').classList.remove('show')
+ drill,exit:()=>$('home').onclick(),
+ reset(alerts){
+   if(sentinel){
+     scene.remove(sentinel.mesh);sentinel=null;hostiles=[]
+   }
+   if(alerts){
+     sentinel=enemy(padTarget.clone(),false,0);
+     sentinel.mesh.userData.assemble(1);
+     sentinel.mesh.rotation.y=Math.atan2(-padTarget.x,-padTarget.z)
+   }
+   resetRange()
  },
  camera:frameGuns,resume:schedule
 });
 function rangeStep(dt){
+ const previous=here().clone();
+ if(drill.active){
+   drill.update(dt);
+   const move=drill.offset;
+   here().set(move.x,move.y,0);s.v.copy(here()).sub(previous).divideScalar(dt);
+   s.dashing=s.v.length()>3;s.strafe=clamp(s.v.x/14,-1,1);s.boostKick=Math.max(0,s.boostKick-dt*4);
+   const e=sentinel,signal=drill.warning;
+   e.tele=signal?.remaining||0;
+   e.mesh.rotation.y=Math.atan2(-padTarget.x,-padTarget.z);
+   e.hit=Math.max(0,e.hit-dt*6);
+   poseEnemy(e,dt,padTarget,false,0);
+   const aim=s.aimPoint.copy(center(e)).sub(here());
+   hero.rotation.y=Math.atan2(aim.x,aim.z);
+   aim.set(0,aim.y,Math.hypot(aim.x,aim.z));
+   jets(hero,here().y>0,s.dashing?1:0)
+ }
  const shooting=practice.firing;
  const elapsed=shooting&&s.gcd>0&&s.gcd<=dt&&!s.hot?dt-s.gcd:0;
  s.thrust=Math.max(0,s.thrust-dt*7);s.hot=Math.max(0,s.hot-dt);s.gcd=Math.max(0,s.gcd-dt);
  s.firing=shooting&&!s.hot;
- const stance=combatMotion(hero,index,s,dt,here().clone());
- hero.userData.actuate?.(worldTime,0,stance,false);
+ const stance=combatMotion(hero,index,s,dt,previous);
+ hero.userData.actuate?.(worldTime,s.dashing?1:0,stance,here().y>0);
+ if(drill.active)groundContact(hero,index,true);
  if(s.firing)fire(elapsed);
  coolBarrels(dt,shooting)
 }
@@ -965,7 +1074,7 @@ function coolBarrels(dt,shooting){
 function fire(elapsed=0){
  if(waitWave>0||s.gcd>0||awaitSwitch()||s.slash>.075||s.hot>0||s.ult>0&&index<=1)return;
  if(index===1){if(!s.charge){s.charge=.015;audio.sfx('charge')}return}
- const e=trip===RANGE?null:target||crosshair(assisted?2:1),to=e?center(e):trip===RANGE?V(0,4.2,-55):freeAim(),t=pilot.tint;
+ const e=trip===RANGE?null:target||crosshair(assisted?2:1),to=e?center(e):trip===RANGE?(sentinel?center(sentinel):V(0,4.2,-55)):freeAim(),t=pilot.tint;
  const u=hero.userData;
  s.left=!s.left;attackCue('primary',s.left?-1:1);const from=muzzle(s.left);
  if(index===0){
@@ -982,7 +1091,12 @@ function fire(elapsed=0){
   s.gcd=period-elapsed;
   audio.sfx('twin',stereo(from).pan*.42,period);
   casings.eject(hero,s.left?-1:1,s.v,softEffects);
-  if(trip===RANGE)practice.shot(s.left);
+  if(trip===RANGE){
+   if(sentinel){
+     sentinel.hit=.16;
+     if(!softEffects&&s.left)fx.burst(to,'hit',pilot.tint,.24)
+   }else practice.shot(s.left)
+  }
   const clear=clearShot(from,to,'twin');fx.burst(from,'muzzle',t,.44);
   if(e&&clear){e.marks=Math.min(12,e.marks+1);hurt(e,s.ult>0?36:25,false,'round',null,to.clone().sub(from))}
   if(!s.ult){s.heat=Math.min(100,s.heat+3.64);if(s.heat>=100){s.hot=1.86;audio.sfx('vent');if(trip!==RANGE)announce('과열 · Q로 냉각',.88)}}
@@ -1420,7 +1534,7 @@ function stepEnemies(dt){
     if(e.attack===4&&dist>19)e.attack=2;
     e.wait=tactic?tactic.wait:(e.style===1&&e.attack===2?1.23:e.sniper?.96:e.heavy?.94:e.scout?.53:e.big?(phase?.79:1):e.attack===0?.63:.83)*[1.23,1,.86][difficulty];
     e.tele=e.wait;e.aim=playerCenter();e.cycle++;
-    if(e.attack>=2){audio.sfx('alarm',stereo(p));if(e.attack===4)announce(e.style===3&&phase?'이중 충격파 · 상승 유지':'충격파 · 상승 회피',1.18)}
+    if(e.attack===4&&e.style===3&&phase)announce('이중 충격파 · 상승 유지',1.18)
   }
   if(e.tele>0){
     const follow=e.tele>e.wait*(e.attack===0?.27:e.attack===1?.49:.62);
@@ -1430,8 +1544,8 @@ function stepEnemies(dt){
     if(!e.tele){
       const from=e.mesh.userData.muzzle.getWorldPosition(V());
       if(e.attack===4){
-       const at=addY(p,.1);sig.emit('shock',center(e),at,wave.boss.color);shocks.push({at,age:0,source:e});
-       if(e.style===3&&phase)shocks.push({at,age:-.76,source:e,delayed:true});
+       const at=addY(p,.1);sig.emit('shock',center(e),at,wave.boss.color);shocks.push({at,age:0,source:e,windup:e.wait,prewarned:e.warnedCycle===e.cycle});
+       if(e.style===3&&phase)shocks.push({at,age:-.76,source:e,delayed:true,windup:.76,second:true});
        audio.sfx('quake',stereo(from));pulse(.23,.095)
       }else if(e.attack===3){
        e.rush=.39;e.struck=false;e.velocity=e.aim.clone().sub(p).setY(0).clampLength(6,28).multiplyScalar(2.73);audio.sfx('blade2',stereo(from));fx.burst(from,'boost','#ff3922',1)
@@ -1863,6 +1977,13 @@ function draw(dt){
  if(mode==='fight')environmentHud();
  if(mode==='sync'&&progress<3.25) syncRings();
  fx.draw(film,camera,worldTime,!!cpu,softEffects);sig.draw(film,camera,worldTime,ctx,softEffects);
+ if(mode==='range'&&drill.warning?.kind==='beam'){
+   const a=project(sentinel.mesh.userData.muzzle.getWorldPosition(V())),b=project(padCenter);
+   if(a&&b){
+     ctx.save();ctx.strokeStyle='#ff9257cd';ctx.lineWidth=clamp(h/400,1.4,3);
+     ctx.setLineDash([7,5]);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore()
+   }
+ }
  if(mode==='fight'||mode==='range')sig.drawShots(ctx,camera,playerCenter(),danger,missiles,s.reflect,softEffects);
  if(mode==="sync"){visorFlare();cinematic(ctx,panels[index],progress,index,pilot.tint)}
  if(mode==='fight'){const aligned=laserPreview();warnings();targeting(aligned);hud(aligned)}
@@ -1925,7 +2046,11 @@ function frame(now){
  if(mode==='range'){
    const steps=Math.ceil(dt*90);
    for(let i=0;i<steps;i++)rangeStep(dt/steps);
-   practice.gauge(s.heat,s.hot)
+   if(drill.active){
+     const event=drill.warning;
+     if(event)event.source=center(sentinel);
+     caution.show(event,here(),camera,true)
+   }else practice.gauge(s.heat,s.hot)
  }
  else if(mode==='sync')sync(dt);
  else if(mode==='fight'){
@@ -1934,7 +2059,7 @@ function frame(now){
      fight(dt/steps);
      if(!duel&&freeze>0)break
    }
-   if(mode==='fight')recordFrame()
+   if(mode==='fight'){recordFrame();updateCaution()}
  }
  else if(mode==='ending'){finishTime-=dt;endCamera();if(finishTime<=0){result();return}}
  draw(dt);
@@ -1943,7 +2068,7 @@ function frame(now){
 function finish(win){
  if(mode!=='fight')return;
  recordFrame(true);
- mode='ending';finishTime=trip===TRAINING?1.1:trip===TIMED&&win?.67:(s.lastWreck?.touch||0)+(win?4:3.55);s.won=win;
+ caution.hide();mode='ending';finishTime=trip===TRAINING?1.1:trip===TIMED&&win?.67:(s.lastWreck?.touch||0)+(win?4:3.55);s.won=win;
  s.final={pos:camera.position.clone(),rot:camera.quaternion.clone(),fov:camera.fov,
   duration:finishTime,focus:(win?s.bossDeath||here():here()).clone()};
  target=null;boosting=false;danger=[];missiles=[];s.cut=null;s.ult=0;
@@ -2039,7 +2164,7 @@ function pause(){
  if(duel){duelMenu($('overlay').hidden);return}
  if(sprintTime(performance.now())){schedule();return}
  recordFrame(true);s.pursuitQueued=false;
- mode='paused';$('restart').textContent=retryLabel();clearInput();audio.mode('paused');$('overlay').hidden=false;$('resume').hidden=false;$('resultEyebrow').textContent='PAUSED';
+ caution.hide();mode='paused';$('restart').textContent=retryLabel();clearInput();audio.mode('paused');$('overlay').hidden=false;$('resume').hidden=false;$('resultEyebrow').textContent='PAUSED';
  $('resultTitle').textContent='일시 정지';pauseHelp();$('resume').focus()
 }
 function resume(){if(duel&&mode==='fight'){duelMenu(false);return}if(mode!=='paused')return;if(trip===TIMED)s.timedAt=performance.now();audio.start();document.activeElement?.blur?.();mode='fight';$('overlay').hidden=true;audio.mode(boss?'boss':'battle');schedule()}

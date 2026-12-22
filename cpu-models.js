@@ -1,3 +1,4 @@
+import {armorLightEnabled} from './armor-light.js';
 // Perspective-correct portrait sampling for the software renderer. The
 // three-dimensional facial shell writes the same depth as hair and armour.
 const portraits=new WeakMap();
@@ -359,6 +360,10 @@ function renderPart(s,camera,T,obj,material,first=0,last=Infinity){
   const hasVertex=!!material.vertexColors,plain=material.isMeshBasicMaterial;
   const additive=material.blending===T.AdditiveBlending,alpha=material.transparent?material.opacity:1;
   const mirrored=model.determinant()<0,side=material.side;
+  // Same reflected skylight as the hardware frame material. Calculate
+  // backlighting once per part; pilots, jets and scenery don't use it.
+  const backLight=material.userData.frameMetal&&!material.transparent&&armorLightEnabled()?
+    Math.min(1,Math.max(.18,.5+1.15*(.341*vx-.184*vy+.922*vz))):0;
   let hx=vx-.341,hy=vy+.184,hz=vz-.922;
   const invH=1/(Math.sqrt(hx*hx+hy*hy+hz*hz)||1);
   hx*=invH;hy*=invH;hz*=invH;
@@ -455,6 +460,18 @@ function renderPart(s,camera,T,obj,material,first=0,last=Infinity){
         rr=er+rk*key[0]+rs*sky[0]+rg*ground[0]+cr*neon+core+.002;
         gg=eg+gk*key[1]+gs*sky[1]+ggd*ground[1]+cg*neon+core+.004;
         bb=eb+bk*key[2]+bs*sky[2]+bg*ground[2]+cb*neon+core+.008;
+        if(backLight&&metal>.21&&!f[i+12]){
+          const alloy=Math.min(1,(metal-.21)*3.3);
+          const elevated=ry-.21*rx-.33;
+          const band=1/(1+elevated*elevated*(54+154*polish));
+          const flank=Math.max(0,-.82*rx+.49*ry-.29*rz);
+          const bank=1.24*flank*flank*flank*flank,window=.26+1.46*band;
+          const gain=alloy*backLight*polish*(.45+1.9*edge*edge)/(1+2.4*Math.max(rr,gg,bb));
+          const baseTint=.08*(1-metal);
+          rr+=gain*(baseTint+metal*Math.sqrt(cr))*(.69*window+bank);
+          gg+=gain*(baseTint+metal*Math.sqrt(cg))*(.88*window+.79*bank);
+          bb+=gain*(baseTint+metal*Math.sqrt(cb))*(window+.55*bank)
+        }
         if(samples>1){
           shades[5*j]=channel(rr)*clean+fog*air[0];
           shades[5*j+1]=channel(gg)*clean+fog*air[1];

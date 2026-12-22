@@ -10,6 +10,7 @@ const ears={x:0,y:0,z:0},right={x:1,z:0},forward={x:0,z:-1};
 const pressed=(button,on)=>button.setAttribute?.('aria-pressed',String(on));
 
 export function practiceRoom($,hooks){
+ const drill=hooks.drill;
  let open=false,listening=false,close=false,held=false,remaining=0,shots=0,pointer=null;
  let effect=0,far=false,floor=0,correct=0,attempts=0,answer=-1,answered=false,request=0;
  const trigger=$('rangeFire'),play=$('hearCue'),caption=$('hearResult');
@@ -29,15 +30,17 @@ export function practiceRoom($,hooks){
  function tally(){
    $('hearScore').textContent=correct+' / '+attempts
  }
- function choose(sound){
-   interrupt();listening=sound;shots=0;hooks.reset();resetTrial();
-   $('practiceGuns').hidden=sound;$('practiceEars').hidden=!sound;
-   pressed($('tabGuns'),!sound);pressed($('tabEars'),sound);
+ function choose(sound,alerts=false){
+   if(drill.active)drill.leave();
+   interrupt();listening=sound;shots=0;hooks.reset(alerts);resetTrial();
+   if(alerts)drill.enter();
+   $('practiceGuns').hidden=sound||alerts;$('practiceEars').hidden=!sound;$('practiceAlerts').hidden=!alerts;
+   pressed($('tabGuns'),!sound&&!alerts);pressed($('tabEars'),sound);pressed($('tabAlerts'),alerts);
    $('roundsFired').textContent='000';$('lastBarrel').textContent='사격 대기';
    if(!sound){hooks.camera(close);hooks.resume()}
  }
  function queue(n){
-   if(!open||listening)return;
+   if(!open||listening||drill.active)return;
    audio.start();release();remaining=n;hooks.resume()
  }
  function hold(){
@@ -46,7 +49,7 @@ export function practiceRoom($,hooks){
  $('rangeBurst').onclick=()=>queue(3);
  $('rangeAuto').onclick=()=>queue(15);
  trigger.addEventListener('pointerdown',event=>{
-   if(event.button!==0||pointer!==null)return;
+   if(event.button!==0||pointer!==null||!open||listening||drill.active)return;
    event.preventDefault();pointer=event.pointerId;trigger.setPointerCapture(pointer);hold()
  });
  for(const key of ['pointerup','pointercancel','lostpointercapture'])trigger.addEventListener(key,event=>{
@@ -57,7 +60,8 @@ export function practiceRoom($,hooks){
    close=!close;hooks.camera(close);pressed($('rangeZoom'),close);
    $('rangeZoom').textContent=close?'기체 전체':'포신 확대'
  };
- $('tabGuns').onclick=()=>{if(listening)choose(false)};
+ $('tabGuns').onclick=()=>{if(listening||drill.active)choose(false)};
+ $('tabAlerts').onclick=()=>{if(!drill.active)choose(false,true)};
  $('tabEars').onclick=()=>{if(!listening)choose(true)};
  $('practiceExit').onclick=hooks.exit;
 
@@ -111,16 +115,16 @@ export function practiceRoom($,hooks){
  }
  bearings.forEach((b,i)=>b.onclick=()=>guess(i));
  return {
-   enter(sound){
+   enter(sound,alerts=false){
      open=true;close=false;correct=attempts=0;tally();
      syncPresets();
      $('practiceView').hidden=false;$('rangeZoom').textContent='포신 확대';
-     pressed($('rangeZoom'),false);choose(sound);
-     $(sound?'hearCue':'rangeBurst').focus({preventScroll:true})
+     pressed($('rangeZoom'),false);choose(sound,alerts);
+     $(alerts?'alertStart':sound?'hearCue':'rangeBurst').focus({preventScroll:true})
    },
-   leave(){open=false;interrupt();$('practiceView').hidden=true},
-   get running(){return open&&!listening&&!document.hidden},
-   get firing(){return held||remaining>0},
+   leave(){open=false;interrupt();if(drill.active){drill.leave();hooks.reset(false)}$('practiceView').hidden=true},
+   get running(){return open&&!listening&&!document.hidden&&!drill.paused},
+   get firing(){return drill.active?drill.firing:held||remaining>0},
    get close(){return close},
    shot(left){
      if(remaining>0)remaining--;
@@ -133,6 +137,7 @@ export function practiceRoom($,hooks){
    },
    keydown(e){
      if(e.repeat||e.altKey||e.metaKey||e.ctrlKey)return;
+     if(drill.active){drill.keydown(e);return}
      if(e.code==='Escape')hooks.exit();
      else if(!listening&&e.code==='KeyJ')hold();
      else if(listening&&arrows.includes(e.code))guess(arrows.indexOf(e.code));
@@ -140,6 +145,6 @@ export function practiceRoom($,hooks){
      e.preventDefault()
    },
    release,
-   blur(){interrupt();if(listening&&!answered)resetTrial()}
+   blur(){interrupt();if(drill.active)drill.pause();if(listening&&!answered)resetTrial()}
  }
 }
