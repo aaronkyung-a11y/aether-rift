@@ -1,3 +1,4 @@
+import {arenaLights} from './arena-light.js';
 import {armorLightEnabled} from './armor-light.js';
 // Perspective-correct portrait sampling for the software renderer. The
 // three-dimensional facial shell writes the same depth as hair and armour.
@@ -102,6 +103,12 @@ const lights=[
   {key:[1.43,.66,1.7],sky:[.28,.31,.75],ground:[.42,.18,.64],air:[118,81,148],
    rim:[40,22,55,16,24,36],skyPower:1,groundPower:.72,ambient:.15}
 ];
+
+// The hangar and the field range use independent light rigs. In particular
+// palette 3 is the hangar, while arena index 3 means the night-time city.
+const studio={sun:[-.341,.184,-.922],fill:[.675,.61,.415],rim:[-.85,.23,.46]};
+const district={key:[1.03,1.15,1.38],sky:[.32,.54,.86],ground:[.23,.22,.33],air:[101,132,163],
+ rim:[20,32,46,12,24,35],skyPower:.9,groundPower:.68,ambient:.147};
 
 // Store local-space face data once, including the model's custom per-panel
 // metalness, roughness and emissive channel. The armature shares this data.
@@ -308,11 +315,14 @@ function raster(layer,x0,y0,z0,x1,y1,z1,x2,y2,z2,color,alpha,additive,gradient,f
           if(d<=depth[i])continue;
           if(gradient){
             const px=i-y*width+.5,py=y+.5;
-            const r=channel(gradient[0]*px+gradient[1]*py+gradient[2]);
-            const g=channel(gradient[3]*px+gradient[4]*py+gradient[5]);
-            const b=channel(gradient[6]*px+gradient[7]*py+gradient[8]);
-            color=(b<<16)|(g<<8)|r;
-            alpha=Math.max(0,gradient[9]*px+gradient[10]*py+gradient[11])*.8;
+            if(additive){
+              const r=channel(gradient[0]*px+gradient[1]*py+gradient[2]);
+              const g=channel(gradient[3]*px+gradient[4]*py+gradient[5]);
+              const b=channel(gradient[6]*px+gradient[7]*py+gradient[8]);
+              color=(b<<16)|(g<<8)|r;
+            }
+            alpha=Math.max(0,gradient[9]*px+gradient[10]*py+gradient[11])*(additive?.8:1);
+            if(alpha<=.001)continue;
           }
           // Screen blend in premultiplied alpha: front and back faces of
           // a hot jet cannot erase the underlying panel or the silhouette.
@@ -351,7 +361,10 @@ function renderPart(s,camera,T,obj,material,first=0,last=Infinity){
   let vx=eye[12]-origin.x,vy=eye[13]-origin.y,vz=eye[14]-origin.z;
   const dist=Math.sqrt(vx*vx+vy*vy+vz*vz)||.001;
   vx/=dist;vy/=dist;vz/=dist;
-  const fog=Math.max(0,Math.min(.21,(dist-12)*.0034)),clean=1-fog;
+  const rig=s.rig;
+  const {sun:[lx,ly,lz],fill:[fx,fy,fz],rim:[bx,by,bz]}=rig;
+  const fog=rig.density?Math.min(.35,1-Math.exp(-dist*dist*rig.density*rig.density)):
+    Math.max(0,Math.min(.21,(dist-12)*.0034)),clean=1-fog;
   const {key,sky,ground,air,skyPower,groundPower,ambient}=s.light;
   const charge=material.userData.armorCharge?.value??1;
   const base=material.color,em=material.emissive,power=material.emissiveIntensity||0;
@@ -363,8 +376,8 @@ function renderPart(s,camera,T,obj,material,first=0,last=Infinity){
   // Same reflected skylight as the hardware frame material. Calculate
   // backlighting once per part; pilots, jets and scenery don't use it.
   const backLight=material.userData.frameMetal&&!material.transparent&&armorLightEnabled()?
-    Math.min(1,Math.max(.18,.5+1.15*(.341*vx-.184*vy+.922*vz))):0;
-  let hx=vx-.341,hy=vy+.184,hz=vz-.922;
+    Math.min(1,Math.max(.18,.5-1.15*(lx*vx+ly*vy+lz*vz))):0;
+  let hx=vx+lx,hy=vy+ly,hz=vz+lz;
   const invH=1/(Math.sqrt(hx*hx+hy*hy+hz*hz)||1);
   hx*=invH;hy*=invH;hz*=invH;
   // Cull only subpixel slivers as the unit recedes.
@@ -431,9 +444,9 @@ function renderPart(s,camera,T,obj,material,first=0,last=Infinity){
         nx*=norm;ny*=norm;nz*=norm;
         // The cold sky reflects on the shoulders, the horizon cuts across
         // vertical steel, and hot rock or ice bounces into the undercarriage.
-        const lamp=Math.max(0,-.341*nx+.184*ny-.922*nz);
-        const fill=Math.max(0,.675*nx+.61*ny+.415*nz);
-        const back=Math.max(0,-.85*nx+.23*ny+.46*nz);
+        const lamp=Math.max(0,lx*nx+ly*ny+lz*nz);
+        const fill=Math.max(0,fx*nx+fy*ny+fz*nz);
+        const back=Math.max(0,bx*nx+by*ny+bz*nz);
         const ndv=Math.min(1,Math.abs(nx*vx+ny*vy+nz*vz));
         const edge=1-ndv,rim=edge*edge*edge,polish=1-rough;
         const ry=2*ny*ndv-vy,rx=2*nx*ndv-vx,rz=2*nz*ndv-vz;
@@ -512,7 +525,7 @@ function renderPart(s,camera,T,obj,material,first=0,last=Infinity){
         continue
       }
     }
-    const gradient=additive&&hasVertex&&geo.attributes.color?.itemSize===4?
+    const gradient=(additive||material.userData.shadowEdge)&&hasVertex&&geo.attributes.color?.itemSize===4?
       plumeGradient(geo.attributes.color,a/3,b/3,c/3,x0,y0,x1,y1,x2,y2,area):null;
     raster(s,x0,y0,d0,x1,y1,d1,x2,y2,d2,pixel,alpha*(hasVertex?f[i+9]:1),additive,gradient,finish,curve);
   }
@@ -570,10 +583,11 @@ function resolve(s){
  }
 }
 
-export function paintModels(ctx,camera,T,roots,zone=0){
+export function paintModels(ctx,camera,T,roots,zone=0,area){
   if(!roots?.length||!ctx.canvas.width||!ctx.canvas.height)return;
   const s=surface(ctx,T);
-  s.light=lights[zone]||lights[0];
+  s.light=area===3?district:lights[zone]||lights[0];
+  s.rig=arenaLights[area]||studio;
   s.lo.fill(s.width);s.hi.fill(0);s.depth.fill(0);s.pixels.fill(0);s.late.length=0;
   s.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
   s.frustum.setFromProjectionMatrix(s.projection);
@@ -589,7 +603,10 @@ export function paintModels(ctx,camera,T,roots,zone=0){
   };
   for(const root of roots)if(root?.visible)root.traverseVisible(visit);
   resolve(s);
-  for(const obj of s.late)renderPart(s,camera,T,obj,obj.material);
+  for(const obj of s.late){
+    const range=obj.geometry.drawRange;
+    renderPart(s,camera,T,obj,obj.material,range.start,range.start+range.count)
+  }
   s.draw.putImageData(s.image,0,0);
   ctx.save();ctx.globalCompositeOperation="source-over";ctx.globalAlpha=1;ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(s.canvas,0,0);ctx.restore();
 }

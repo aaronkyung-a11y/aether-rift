@@ -1,4 +1,5 @@
 import {ground,formations,shelfColor} from './terrain.js';
+import {arenaLights,makeSunShadows} from './arena-light.js';
 
 // All scene directions use -Z as azimuth zero. Both renderers read exactly
 // the same horizon, deck and runway positions, including across azimuth -PI.
@@ -38,6 +39,16 @@ export function panorama(skies,canvas,scale=1){
     air.addColorStop(.59,zone===2?'#180d1723':'#10193021');
     air.addColorStop(.81,'#020c1e44');air.addColorStop(1,'#03091b55');
     ctx.fillStyle=air;ctx.fillRect(0,0,W,H);
+    // Scatter the source across the horizon on the panorama, not on the
+    // screen. Turning under the sun cannot bleach a target or a tracer.
+    const light=arenaLights[skies?.city?3:zone];
+    const x=imgs.length?W*.5+light.azimuth*F:.45*W;
+    const band=ctx.createRadialGradient(x,Y-108,40,x,Y-108,670);
+    band.addColorStop(0,light.glow+'20');band.addColorStop(.34,light.glow+'13');
+    band.addColorStop(1,light.glow+'00');ctx.fillStyle=band;
+    ctx.fillRect(0,0,W,H);
+    // Continue the scattering lobe where moonlight wraps past azimuth pi.
+    if(x>W-670){ctx.save();ctx.translate(-W,0);ctx.fillRect(W,0,670,H);ctx.restore()}
     return target;
   }
   if(!imgs.length){
@@ -140,15 +151,17 @@ export function gantries(){
   return list;
 }
 export function buildArena(T,scene,renderer,skies){
-  const sun=new T.DirectionalLight(0xffd3a1,3.13);
-  sun.position.set(-32,47,-62);sun.castShadow=renderer.shadowMap.enabled;
+  const sun=new T.DirectionalLight();
+  sun.castShadow=renderer.shadowMap.enabled;
+  const mobileShade=sun.castShadow?null:makeSunShadows(T);
+  if(mobileShade)scene.add(mobileShade.mesh);
   sun.shadow.mapSize.set(1024,1024);
-  Object.assign(sun.shadow.camera,{left:-47,right:47,top:47,bottom:-47,near:1,far:164});
+  Object.assign(sun.shadow.camera,{left:-50,right:50,top:50,bottom:-50,near:1,far:179});
   sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-.00023;sun.shadow.normalBias=.042;
-  const key=new T.DirectionalLight(0xc0e6ff,1.62);key.position.set(14,19,32);
-  const rim=new T.DirectionalLight(0x67bcff,1.38);rim.position.set(-35,7,9);
-  scene.background=new T.Color(0x172034);scene.fog=new T.FogExp2(0xc7837d,.00496);
-  const hemi=new T.HemisphereLight(0xc7dcfc,0x7f7890,1.42);
+  const key=new T.DirectionalLight();
+  const rim=new T.DirectionalLight();
+  scene.background=new T.Color(0x172034);scene.fog=new T.FogExp2(0);
+  const hemi=new T.HemisphereLight();
   scene.add(sun,key,rim,hemi);
   const add=(geo,material)=>{const mesh=new T.Mesh(geo,material);scene.add(mesh);return mesh};
   const scale=(!renderer.shadowMap.enabled||renderer.capabilities.maxTextureSize<4096)?.5:1;
@@ -328,28 +341,28 @@ export function buildArena(T,scene,renderer,skies){
       shape.setAttribute('color',new T.Float32BufferAttribute(col,3));
     }
     cliffs.geometry=shape;
-    // Sun, key, rim, sky, reflected ground, aerial perspective, density,
+    // Sun, key, rim, sky, reflected ground,
     // particle accent, surface emission, bump scale, metalness, roughness.
     const lighting=[
-      [0xffd3a1,0xc0e6ff,0x67bcff,0xc7dcfc,0x77788e,0xa36b6c,.00496,0xffbb7f,.48,.055,.36,.62],
-      [0xbfe5ff,0xa4f6fc,0x8b7eff,0xa8deff,0x5ca5cb,0x588cb1,.0058,0xcdf5ff,.07,.024,.14,.48],
-      [0xffac77,0xffdbc8,0xff5424,0xbebad8,0xd75327,0xb83d22,.0067,0xff6925,.68,.108,.12,.77],
-      null,
-      [0xffbb80,0xb6c9fa,0xff9161,0xd7e1fc,0xb17352,0xc48869,.0071,0xffc791,.18,.087,.062,.81],
-      [0xaacfe9,0x99e4fa,0x8ec5ff,0xa3c3da,0x5a8490,0x63869a,.0092,0xc2edff,.42,.026,.40,.47],
-      [0xe0eeff,0xacc4f0,0xffd1a4,0x9ba7c6,0x696c83,0x434755,.0028,0xb9cdf5,.29,.088,.085,.82],
-      [0xe5c0ff,0xacc8ff,0xf06bff,0xc2b8f9,0x80548c,0x673d94,.0078,0xe1afff,.59,.051,.32,.55]
+      [0xffd3a1,0xc0e6ff,0x67bcff,0xc7dcfc,0x77788e,0xffbb7f,.48,.055,.36,.62],
+      [0xbfe5ff,0xa4f6fc,0x8b7eff,0xa8deff,0x5ca5cb,0xcdf5ff,.07,.024,.14,.48],
+      [0xffac77,0xffdbc8,0xff5424,0xbebad8,0xd75327,0xff6925,.68,.108,.12,.77],
+      [0xddeaff,0x9ac7ff,0x7adfff,0xb1d6ff,0x797a91,0xafe3ff,.48,.055,.36,.62],
+      [0xffbb80,0xb6c9fa,0xff9161,0xd7e1fc,0xb17352,0xffc791,.18,.087,.062,.81],
+      [0xaacfe9,0x99e4fa,0x8ec5ff,0xa3c3da,0x5a8490,0xc2edff,.42,.026,.40,.47],
+      [0xe0eeff,0xacc4f0,0xffd1a4,0x9ba7c6,0x696c83,0xb9cdf5,.29,.088,.085,.82],
+      [0xe5c0ff,0xacc8ff,0xf06bff,0xc2b8f9,0x80548c,0xe1afff,.59,.051,.32,.55]
     ];
-    const [day,fill,edge,up,down,haze,density,mote,glow,relief,metal,rough]=lighting[zone]||lighting[0];
+    const area=isCity?3:zone;
+    const [day,fill,edge,up,down,mote,glow,relief,metal,rough]=lighting[area];
+    const light=arenaLights[area];
     sun.color.set(day);key.color.set(fill);rim.color.set(edge);
-    hemi.color.set(up);hemi.groundColor.set(down);
-    scene.fog.color.set(haze);scene.fog.density=density;
-    if(isCity){
-      scene.fog.color.set(0x6682a3);scene.fog.density=.009;
-      sun.color.set(0xffc492);key.color.set(0x96d6ff);rim.color.set(0xa5efff);
-      hemi.color.set(0xb1d6ff);hemi.groundColor.set(0x797a91)
-    }
-    surfaceType.value=isCity?3:zone;
+    sun.position.fromArray(light.sun).multiplyScalar(88);
+    key.position.fromArray(light.fill);rim.position.fromArray(light.rim);
+    sun.intensity=light.power;key.intensity=light.fillPower;rim.intensity=light.rimPower;
+    hemi.color.set(up);hemi.groundColor.set(down);hemi.intensity=light.ambient;
+    scene.fog.color.set(light.haze);scene.fog.density=light.density;
+    surfaceType.value=area;
     emission.value=glow;
     floorMaterial.bumpScale=relief;
     floorMaterial.metalness=metal;
@@ -361,7 +374,7 @@ export function buildArena(T,scene,renderer,skies){
     dust.setDrawRange(0,rain?400:zone===6?0:134);
   }
   style();
-  return function updateArena(t,dt,camera,current){
+  return function updateArena(t,dt,camera,current,cast){
     const next=current?.zone??zone;
     if(current&&(next!==zone||current[0]!==sourceA||current[1]!==sourceB||!!current.city!==isCity)){
       sourceA=current[0];sourceB=current[1];
@@ -371,6 +384,7 @@ export function buildArena(T,scene,renderer,skies){
       }
     }
 
+    mobileShade?.draw(cast,isCity?3:zone);
     if(zone===6)return;
     const drift=zone===1?2.37:zone===2?1.72:zone===5?5.6:zone===4?5.2:1;
     const vertical=zone===5?-29:zone===1?-drift:zone===4?.46:drift;
