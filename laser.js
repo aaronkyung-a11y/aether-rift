@@ -1,3 +1,4 @@
+import {SHOT_REACH} from './field.js';
 // Take one snapshot of the firing line. The pods are visual feeders, never
 // separate sources of damage. A front target can die without cutting the beam.
 import {Vector3} from './three.module.js';
@@ -5,7 +6,7 @@ import {blocked,wallImpact} from './cover.js';
 
 export function traceLaser(from,aim,enemies=[],center){
  const dir=aim.clone().sub(from).normalize();
- const range=dir.y<0?Math.min(98,Math.max(0,(from.y-.05)/-dir.y)):98;
+ const range=dir.y<0?Math.min(SHOT_REACH,Math.max(0,(from.y-.05)/-dir.y)):SHOT_REACH;
  const far=from.clone().addScaledVector(dir,range);
  const wall=wallImpact(from,far),end=wall||far,limit=from.distanceTo(end);
  const hits=[];

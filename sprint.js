@@ -1,3 +1,4 @@
+import {SPAWN_RADIUS} from './field.js';
 import {hunterSpec} from './hunters.js';
 import {Vector3} from './three.module.js';
 export const TIMED=-2, LIMIT=60;
@@ -10,7 +11,7 @@ export function entryPoint(at,yaw,kills){
  for(const d of [0,.21,-.21,.48,-.48,.82,-.82,1.21,-1.21,1.66,-1.66,2.2,-2.2,Math.PI]){
    const a=yaw+sign*d;
    const point=new Vector3(at.x+Math.sin(a)*spec.range,0,at.z-Math.cos(a)*spec.range);
-   point.clampLength(0,37);
+   point.clampLength(0,SPAWN_RADIUS);
    const delta=new Vector3(point.x-at.x,0,point.z-at.z);
    const range=delta.length();
    if(range<11)continue;

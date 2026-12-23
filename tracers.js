@@ -1,3 +1,4 @@
+import {SHOT_REACH} from './field.js';
 // Ordnance is drawn after the dimmed particle layer, before the reticle.
 // One live round maps to one silhouette, independent of the physics tick rate.
 import {Vector3} from './three.module.js';
@@ -5,7 +6,7 @@ import {rocketRack} from './rockets.js';
 import {blocked} from './cover.js';
 
 export const ROUND_SPEED=.76, ROCKET_SPEED=46;
-export const ROCKET_LIFE=.14+(1.9-.14)*62/ROCKET_SPEED;
+export const ROCKET_LIFE=.14+SHOT_REACH/ROCKET_SPEED;
 const {min,max,hypot}=Math;
 const clamp=(v,lo,hi)=>max(lo,min(hi,v));
 const ally={rim:'#053551',edge:'#00cdff',hot:'#9affff',core:'#f0ffff'};

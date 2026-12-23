@@ -1,6 +1,7 @@
 // Buildings occupy real world space. Shots, sight tests and movement all use
 // the same solid extents. Narrow alleys are expanded by the moving unit's radius.
 import {blocks} from './city.js';
+import {bound,SPAWN_RADIUS,ENEMY_RADIUS} from './field.js';
 import {Vector3} from './three.module.js';
 const V=(x=0,y=0,z=0)=>new Vector3(x,y,z),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const walls=blocks.map(({x,z,w,d,h})=>({l:x-w/2,r:x+w/2,f:z-d/2,b:z+d/2,h}));
@@ -82,22 +83,27 @@ export function wallReaction(p,r,previous,velocity){
  const speed=-(n.x*vx+n.z*vz);
  return speed>.12?{normal:n,speed}:null
 }
+// Clamp in the horizontal plane. A high aerial spawn may use the same
+// outer road as a grounded unit without dropping altitude.
+function boundSpawn(q){
+ bound(q,SPAWN_RADIUS);
+ return q
+}
 export function freeSpawn(p,origin,r,avoid){
  if(!enabled)return;
- const intended=p.clone();
+ const intended=boundSpawn(p.clone());
  let winner=null,score=Infinity;
  for(let i=0;i<72;i++){
   const a=i*2.39996,l=i===0?0:2.95*Math.sqrt(i);
-  const q=intended.clone().add(V(Math.cos(a)*l,0,Math.sin(a)*l));
-  if(q.length()>37)q.setLength(37);
+  const q=boundSpawn(intended.clone().add(V(Math.cos(a)*l,0,Math.sin(a)*l)));
   repel(q,r+.24);
-  if(q.length()>38||q.distanceTo(origin)<8)continue;
+  if(Math.hypot(q.x,q.z)>SPAWN_RADIUS+1||q.distanceTo(origin)<8)continue;
   const obstructed=blocked(q.clone().setY(r),origin.clone().setY(3.99));
   const cost=q.distanceTo(intended)+(obstructed?10:0)+avoid.reduce((s,e)=>s+Math.max(0,r+e.size*1.5+2-q.distanceTo(e.mesh.position))*4,0);
   if(cost<score){score=cost;winner=q}
   if(cost<.1)break
  }
- if(winner)p.copy(winner);else repel(p,r)
+ if(winner)p.copy(winner);else repel(p.copy(intended),r)
 }
 // The graph is built once per hull size. Route to a visible street corner,
 // including when the goal lies on the other side of a long block.
@@ -108,7 +114,7 @@ function graph(radius){
  for(const o of walls){
   for(const x of [o.l-radius-.27,o.r+radius+.27])for(const z of [o.f-radius-.27,o.b+radius+.27]){
    const p=V(x,.25,z);
-   if(p.length()<38.2&&!blocked(p,p,radius))nodes.push({p,edges:[]})
+   if(Math.hypot(x,z)<ENEMY_RADIUS-.8&&!blocked(p,p,radius))nodes.push({p,edges:[]})
   }
  }
  for(let i=0;i<nodes.length;i++)for(let j=0;j<i;j++){

@@ -1,3 +1,4 @@
+import {DECK_RADIUS} from './field.js';
 import {makeFallenPilot} from './fallen-pilot.js';
 import {makeRelease} from './release.js';
 import {blocked,repel,groundAt,ledgeDrift,wallReaction} from './cover.js';
@@ -290,7 +291,7 @@ export function makeWrecks(T,scene,fx,play){
       const dir=front.clone().applyAxisAngle(axisY,angle*w.side);
       const end=aim.clone().addScaledVector(dir,step+(w.player?3.98:3.26)*scale);
       end.addScaledVector(vec(dir.z,0,-dir.x),1.29*scale*w.side);
-      if(blocked(aim,end,.47)||Math.hypot(end.x,end.z)>47)continue;
+      if(blocked(aim,end,.47)||Math.hypot(end.x,end.z)>DECK_RADIUS-2)continue;
       const cost=w.ground>0&&groundAt(end.x,end.z,w.ground+.1)<w.ground?1:0;
       if(cost<best){
         p.quaternion.copy(w.rest).multiply(qFall.setFromAxisAngle(axisY,angle*w.side));
@@ -435,7 +436,7 @@ export function makeWrecks(T,scene,fx,play){
     }
     const x=next.x,z=next.z;
     const floorY=groundAt(x,z,w.ground+.1);
-    if(pos.y+w.group.position.y>p.radius+floorY||x*x+z*z>49*49)return;
+    if(pos.y+w.group.position.y>p.radius+floorY||x*x+z*z>DECK_RADIUS*DECK_RADIUS)return;
     // Solve the lowest vertex against the deck. Off-centre impulses
     // transfer vertical momentum into tumbling around the contact edge.
     up.set(0,1,0).applyQuaternion(turn.copy(rot).invert());

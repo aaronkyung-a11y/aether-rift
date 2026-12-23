@@ -1,3 +1,4 @@
+import {inField} from './field.js';
 // Optional low-latency movement only. The room API also carries poses, and
 // remains the sole transport for damage, health, time and result messages.
 const REQUIRED = ['n','x','y','z','yaw'];
@@ -9,7 +10,7 @@ function validPose(p) {
   if (!p || typeof p !== 'object' || Array.isArray(p) ||
       !REQUIRED.every(k => Object.hasOwn(p,k) && Number.isFinite(p[k]))) return false;
   if (!Number.isInteger(p.n) || p.n < 1 || p.n > 1e6 ||
-      Math.abs(p.x) > 41 || Math.abs(p.z) > 41 || p.y < 0 || p.y > 8.5 ||
+      !inField(p.x,p.z) || p.y < 0 || p.y > 8.5 ||
       Math.abs(p.yaw) > 3.142) return false;
   for (const k of Object.keys(p)) {
     if (REQUIRED.includes(k)) continue;

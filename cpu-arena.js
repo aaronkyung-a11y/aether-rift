@@ -1,13 +1,15 @@
+import {FIELD_SPAN} from './field.js';
 import {arenaLights,makeSunShadows} from './arena-light.js';
 import {ground,formations,shelfColor} from './terrain.js';
-import {panorama,gantries,W,H,Y,F,R} from './arena.js';
+import {panorama,gantries,W,H,Y,F,R,SHELF} from './arena.js';
 
 const scale=(globalThis.navigator?.maxTouchPoints||0)>1?.5:1;
 const L=2048*scale,SW=W*scale,SH=H*scale;
 let sky,deck,image,rails,rocks,skySource,skyReverse,zone=-1,outer,city=false,sunShade;
 // Fixed-point transmittance per metre. Blend packed RGB in two operations,
 // once per floor texel or per distant face, never the whole finished frame.
-const mist=new Uint8Array(160);
+const maxDepth=SHELF+FIELD_SPAN/2+16;
+const mist=new Uint8Array(maxDepth+1);
 let air;
 function atmosphere(zone){
  const {density,haze}=arenaLights[zone];
@@ -82,7 +84,7 @@ function drawLandmarks(data,w,h,m,fx,fy){
    if(d+r<5||Math.abs(X*m[0]+Y*m[1]+Z*m[2])>r+(d+r)*halfW/fx||
       Math.abs(X*m[4]+Y*m[5]+Z*m[6])>r+(d+r)*halfH/fy)continue;
    const {vertices:v,indices,colors,screen:p}=item.mesh??=meshFor(item);
-   const haze=mist[Math.min(159,Math.max(0,d|0))];
+   const haze=mist[Math.min(maxDepth,Math.max(0,d|0))];
    for(let j=0;j<v.length;j+=3){
      const x=v[j]-px,y=v[j+1]-py,z=v[j+2]-pz;
      const depth=-(x*m[8]+y*m[9]+z*m[10]);
@@ -127,9 +129,9 @@ export function paintArena(ctx,camera,T,t=0,skies,cast){
    zone=next;levels();
    if(!rails)rails=structures();
    rocks=zone?formations(zone):[];
-   if(!outer)outer=new Uint32Array(92*92+1);
+   if(!outer)outer=new Uint32Array(SHELF*SHELF+1);
    for(let d=R*R;d<outer.length;d++){
-     const color=shelfColor(zone,(Math.sqrt(d)-49)/43);
+     const color=shelfColor(zone,(Math.sqrt(d)-R)/(SHELF-R));
      outer[d]=(0xff000000|(color&255)<<16|(color&0xff00)|(color>>16))>>>0;
    }
  }
@@ -149,9 +151,9 @@ export function paintArena(ctx,camera,T,t=0,skies,cast){
    let rx=b*m[4]-m[8]-(w-1)*.5*stepX,rz=b*m[6]-m[10]-(w-1)*.5*stepZ;
    let x0=px+depth*rx,z0=pz+depth*rz;
    const dx=depth*stepX,dz=depth*stepZ;
-   const texel=depth*L*.01/f,haze=depth>0?mist[Math.min(159,depth|0)]:0;
+   const texel=depth*L/FIELD_SPAN/f,haze=depth>0?mist[Math.min(maxDepth,depth|0)]:0;
    const mip=texel<.75?0:texel<1.65?1:texel<3.5?2:3;
-   const n=L>>mip,uv=n/100,map=deck[mip];
+   const n=L>>mip,uv=n/FIELD_SPAN,map=deck[mip];
    let i=y*w,u=W*.5+Math.atan2(rx,-rz)*F,v=Y-Math.atan2(dY,Math.sqrt(rx*rx+rz*rz))*F;
    for(let x=0;x<w;x+=24){
      rx+=24*stepX;rz+=24*stepZ;
@@ -160,10 +162,10 @@ export function paintArena(ctx,camera,T,t=0,skies,cast){
      const end=i+Math.min(24,w-x);
      for(;i<end;i++,x0+=dx,z0+=dz,u+=du,v+=dv){
        if(depth>0&&x0*x0+z0*z0<R*R){
-         const tex=map[(((z0+50)*uv)|0)*n+(((x0+50)*uv)|0)];
+         const tex=map[(((z0+FIELD_SPAN*.5)*uv)|0)*n+(((x0+FIELD_SPAN*.5)*uv)|0)];
          data[i]=haze?fade(tex,haze):tex;
        }else{
-         data[i]=(zone&&depth>0&&x0*x0+z0*z0<92*92)?fade(outer[(x0*x0+z0*z0)|0],haze):
+         data[i]=(zone&&depth>0&&x0*x0+z0*z0<SHELF*SHELF)?fade(outer[(x0*x0+z0*z0)|0],haze):
            sky[Math.min(SH-1,Math.max(0,v*scale|0))*SW+(((u+W)*scale)&(SW-1))];
        }
      }
@@ -188,7 +190,7 @@ export function paintArena(ctx,camera,T,t=0,skies,cast){
  visible.sort((a,b)=>b.dist-a.dist);
  if(zone){
    for(const {faces,dist} of visible){
-     const haze=mist[Math.min(159,dist|0)];
+     const haze=mist[Math.min(maxDepth,dist|0)];
      for(const [a,b,c,color] of faces){
        const p=project(...a),q=project(...b),r=project(...c);
        if(!p||!q||!r||Math.max(p[2],q[2],r[2])>f/5)continue;
@@ -222,8 +224,8 @@ export function paintArena(ctx,camera,T,t=0,skies,cast){
  ctx.save();
  const wind=t*(zone===1?2.37:zone===2?1.72:zone===4?5.2:zone===5?5.6:1);
  for(let j=0;j<(zone===6?0:zone===5?420:zone?152:102);j++){
-    const x=(j*43.21+wind*(.84+(j%3)*.5))%106-53,height=(j*7.1+t*(zone===5?21:zone===4?.34:1))%16,
-      y=(zone===1||zone===5)?16-height:height,z=j*23.81%106-53;
+    const x=(j*43.21+wind*(.84+(j%3)*.5))%FIELD_SPAN-FIELD_SPAN*.5,height=(j*7.1+t*(zone===5?21:zone===4?.34:1))%16,
+      y=(zone===1||zone===5)?16-height:height,z=j*23.81%FIELD_SPAN-FIELD_SPAN*.5;
     const p=project(x,y,z);if(!p||p[1]<0||p[1]>h||p[0]<0||p[0]>w)continue;
     const size=Math.max(.5,Math.min(2,p[2]*.035));
     ctx.globalAlpha=(.28+.21*Math.sin(j+t*1.65))*Math.min(1,(f/p[2]-2)*.25);

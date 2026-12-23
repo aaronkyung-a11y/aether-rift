@@ -1,7 +1,11 @@
+import {FIELD_RADIUS,DECK_RADIUS,FIELD_SPAN} from './field.js';
 import {makeDeck} from './deck.js';
 import {zoneGround} from './zone-grounds.js';
 
 const tau=2*Math.PI,cos=Math.cos,sin=Math.sin;
+// The paintings have a shared 100-unit artboard. Move physical scenery
+// by the change in rim radius so the player still sees life-size details.
+const shift=DECK_RADIUS-49;
 function rng(n){
  return (a=0,b=1)=>{
    n=(Math.imul(1664525,n)+1013904223)>>>0;
@@ -9,6 +13,25 @@ function rng(n){
  };
 }
 export function ground(zone,size,canvas){
+ const surface=paint(zone,size,canvas);
+ // Inset runway marks on the real movement limit, independent of the
+ // artboard size. The long double notch points back into the play area.
+ const c=surface.getContext('2d');
+ c.save();c.translate(size*.5,size*.5);c.scale(size/FIELD_SPAN,size/FIELD_SPAN);
+ const tint=['#ffc075','#efffff','#ffd07a','#b8ecff','#ffe1b4','#96efff','#ffc964','#f3dbff'][zone];
+ for(let i=0;i<72;i++){
+   c.rotate(tau/72);
+   c.fillStyle='#09142395';c.fillRect(-1.54,FIELD_RADIUS-.25,3.08,.5);
+   c.fillStyle=tint+'d0';c.fillRect(-1.45,FIELD_RADIUS-.11,2.9,.22);
+   if(i%3===0)for(const side of [-1,1]){
+     c.save();c.scale(side,1);c.translate(0,FIELD_RADIUS-1.52);c.rotate(.53);
+     c.fillStyle='#10192588';c.fillRect(-.17,-.23,1.39,.47);
+     c.fillStyle=tint;c.fillRect(0,-.1,1.13,.2);c.restore()
+   }
+ }
+ c.restore();return surface
+}
+function paint(zone,size,canvas){
  if(zone>=4)return zoneGround(zone,size,canvas);
  if(!zone)return makeDeck(size,canvas);
  const ice=zone===1,r=rng(27109+zone),jitter=rng(75331+zone),s=canvas||document.createElement('canvas');
@@ -215,6 +238,7 @@ export function formations(zone){
  const palette=ice?['#32658b','#508eb6','#225178','#4378ac','#6eb6d6','#5b97aa']:
                    ['#271d25','#3e2929','#573029','#201923','#4d3031','#392326'];
  function rock(a,radius,w,h){
+   radius+=shift;
    const n=5,b=[],m=[],faces=[],x=sin(a)*radius,z=cos(a)*radius;
    const u=r(-.4,.4)*h,v=r(-.18,.18)*h,spin=r(0,tau);
    for(let i=0;i<n;i++){
@@ -283,6 +307,7 @@ function landmarks(zone){
  const shade=(n,f)=>hex([16,8,0].reduce((a,b)=>a|(Math.min(255,Math.round(((n>>b)&255)*f))<<b),0));
  const mix=(a,b,u)=>a.map((v,i)=>v+(b[i]-v)*u);
  function site(angle,radius){
+   radius+=shift;
    const s=sin(angle),c=cos(angle),faces=[];
    const local=([x,y,z])=>[(radius+z)*s+x*c,y,(radius+z)*c-x*s];
    const item={x:radius*s,y:0,z:radius*c,bound:1,faces};
@@ -398,8 +423,9 @@ function landmarks(zone){
  if(zone===5){
    // A breakwater with alternating deck lamps. Flat color is used for
    // the lights; importantly they are not additive screen-space glows.
-   for(let j=0;j<48;j++){
-     const {slab,sign}=site(j*tau/48,48.92);
+   const piers=3*Math.round(tau*DECK_RADIUS/6.4/3);
+   for(let j=0;j<piers;j++){
+     const {slab,sign}=site(j*tau/piers,48.92);
      slab(0,0,0,6.34,.31,.82,0x213746);
      slab(0,.31,0,6.28,.08,.57,0x4a6570);
      sign(0,.087,-.44,3.5,.117,j%3?0x70daee:0xff974b);
