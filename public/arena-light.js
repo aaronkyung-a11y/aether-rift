@@ -1,3 +1,4 @@
+import {DECK_RADIUS} from './field.js';
 import {blocks} from './city.js';
 
 // Bearing from the forward half-panorama, where azimuth zero faces -Z.
@@ -10,7 +11,7 @@ function source(azimuth,elevation,power,fill,rim,ambient,opacity,haze,density,gl
    azimuth,elevation,sx,sz,stretch:1/Math.tan(elevation),
    sun:direction(azimuth,elevation),fill:direction(azimuth+Math.PI-.37,.63),
    rim:direction(azimuth-1.45,.26),
-   power,fillPower:fill,rimPower:rim,ambient,opacity,haze,density,glow
+   power,fillPower:fill,rimPower:rim,ambient,opacity,haze,density:density*49/DECK_RADIUS,glow
  }
 }
 // Deck sunset, ice moon, crater, District 9 cloud break, dunes, squall,
@@ -29,6 +30,7 @@ export const arenaLights=[
 // Mobile and software rendering do not have a depth shadow map. Project
 // the actual moving joints onto the receiver instead. Cross-sections of
 // their combined silhouette share one strip so overlaps never stack ink.
+const rimLimit=DECK_RADIUS-.1;
 const samples=25,capacity=12,stride=4,steps=samples-1;
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 export function makeSunShadows(T){
@@ -41,7 +43,7 @@ export function makeSunShadows(T){
    index.push(a,a+1,a+stride,a+stride,a+1,a+stride+1)
  }
  geom.setAttribute('position',pos);geom.setAttribute('color',rgba);geom.setIndex(index);
- geom.boundingSphere=new T.Sphere(new T.Vector3(0,8,0),55);
+ geom.boundingSphere=new T.Sphere(new T.Vector3(0,8,0),DECK_RADIUS+6);
  const mat=new T.MeshBasicMaterial({color:0x071022,vertexColors:true,transparent:true,
    side:T.DoubleSide,depthWrite:false,toneMapped:false,fog:false});
  mat.forceSinglePass=true;mat.userData.shadowEdge=true;
@@ -116,8 +118,8 @@ export function makeSunShadows(T){
          if(roof){
            x=clamp(x,roof.x-roof.w*.5,roof.x+roof.w*.5);
            z=clamp(z,roof.z-roof.d*.5,roof.z+roof.d*.5)
-         }else if(x*x+z*z>48.9*48.9){
-           const f=48.9/Math.hypot(x,z);x*=f;z*=f
+         }else if(x*x+z*z>rimLimit*rimLimit){
+           const f=rimLimit/Math.hypot(x,z);x*=f;z*=f
          }
          const at=(count*samples+j)*stride+k;
          pos.setXYZ(at,x,ground+.021,z);

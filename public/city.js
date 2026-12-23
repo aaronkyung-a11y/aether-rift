@@ -1,6 +1,7 @@
 // The Metro district. Distances are world metres. Only these footprints
 // participate in collision, even when the chase camera hides a facade.
 import * as T from './three.module.js';
+import {FIELD_RADIUS,DECK_RADIUS,FIELD_SPAN} from './field.js';
 import {facade,pave} from './city-detail.js';
 import {battery,deckSurface,millFinish,steelUV,streetShadows} from './city-cover.js';
 
@@ -11,9 +12,16 @@ export const blocks=[
   [-19,27.8,8.5,6.6,6],[20.2,25.6,9,7,9],
   [8.5,-33,8,4,5.02],[-13,-33,9.4,5.2,4.8],
   [-17,1,5,1.65,4.8],[18,.6,5,1.65,4.8],
-  [-8,28,5,2,4.59],[8,29,5,2,4.59]
+  [-8,28,5,2,4.59],[8,29,5,2,4.59],
+  // Municipal banks 07–12 shelter the outer approaches. The original
+  // central avenues, drill stations and a complete bypass remain clear.
+  [-51,24,3.8,7,5.4],[51,-24,3.8,7,5.4],
+  [-49,-28,4.2,6.8,6.2],[49,28,4.2,6.8,6.2],
+  [-14,55,7.8,3.8,4.9],[14,-55,7.8,3.8,4.9]
 ].map(([x,z,w,d,h])=>({x,z,w,d,h}));
 
+const bypass=44,asphaltRadius=FIELD_RADIUS+6;
+const railSpan=14.4;
 const PI=Math.PI,TURN=2*PI,cos=Math.cos,sin=Math.sin;
 const black=0x101925,steel=0x435668,alloy=0x8496a2,amber=0xffa23c,
       cyan=0x5cefff,pink=0xff6085,lemon=0xffdc74,glass=0x1b3244;
@@ -38,7 +46,9 @@ const strokes={
   '4':[[0,6,0,3],[0,3,4,3],[3,6,3,0]],
   '5':[[4,6,0,6],[0,6,0,3],[0,3,4,3],[4,3,4,0],[4,0,0,0]],
   '6':[[4,6,0,6],[0,6,0,0],[0,0,4,0],[4,0,4,3],[4,3,0,3]],
-  '7':[[0,6,4,6],[4,6,1.5,0]]
+  '7':[[0,6,4,6],[4,6,1.5,0]],
+  '8':[[0,0,0,6],[0,6,4,6],[4,6,4,0],[4,0,0,0],[0,3,4,3]],
+  '9':[[0,0,4,0],[4,0,4,6],[4,6,0,6],[0,6,0,3],[0,3,4,3]]
 };
 
 // All meshes are batched by city block and surface. Wall backs and roof
@@ -65,17 +75,17 @@ export function createCity(){
       im.data[i]=im.data[i+1]=im.data[i+2]=v;im.data[i+3]=255;
     }
     c.putImageData(im,0,0);
-    c.translate(512,512);c.scale(10.24,10.24);
+    c.translate(512,512);c.scale(1024/FIELD_SPAN,1024/FIELD_SPAN);
     for(let k=0;k<4;k++){
       c.rotate(PI/2);
       for(const x of [-4.77,-2.55,2.55,4.77]){
-        for(let j=0;j<45;j++){
+        for(let j=0;j<72;j++){
           c.fillStyle='rgba(10,13,17,'+noise()*.085+')';
-          c.fillRect(x+noise()*.43-.22,noise()*39,.045+noise()*.48,noise()*9);
+          c.fillRect(x+noise()*.43-.22,noise()*FIELD_RADIUS,.045+noise()*.48,noise()*9);
         }
       }
       for(let k=0;k<6;k++){
-        const u=noise()*12-6,v=4+noise()*28;
+        const u=noise()*12-6,v=4+noise()*(FIELD_RADIUS-8);
         c.save();c.translate(u,v);c.rotate(noise()*.9-.45);
         for(let j=-1;j<=1;j+=2){
           c.beginPath();c.arc(-11,0,11+j*.68,-.36,.27);
@@ -84,8 +94,8 @@ export function createCity(){
         c.restore();
       }
     }
-    for(let i=0;i<810;i++){
-      const x=noise()*100-50,z=noise()*100-50;
+    for(let i=0;i<1350;i++){
+      const x=(noise()-.5)*FIELD_SPAN,z=(noise()-.5)*FIELD_SPAN;
       const g=c.createRadialGradient(x,z,0,x,z,.5+noise()*3);
       g.addColorStop(0,i%3?'#0d141e33':'#ffeec833');g.addColorStop(1,'#0a121900');
       c.fillStyle=g;c.fillRect(x-4,z-4,8,8);
@@ -97,9 +107,9 @@ export function createCity(){
       c.rotate(PI/2);
       for(const sign of [-1,1]){
         c.fillStyle='#101d2a44';
-        c.fillRect(sign*5.91,8,.075,31);
+        c.fillRect(sign*5.91,8,.075,FIELD_RADIUS-9);
         for(let i=0;i<12;i++){
-          const y=8+30*noise(),x=sign*(1+4.8*noise());
+          const y=8+(FIELD_RADIUS-10)*noise(),x=sign*(1+4.8*noise());
           c.beginPath();c.moveTo(x,y);
           let xx=x,yy=y;
           for(let k=0;k<7;k++){
@@ -110,7 +120,7 @@ export function createCity(){
         }
         for(let i=0;i<32;i++){
           const x=sign*(i%2?5.14:2.37)+noise()*.61-.3;
-          const y=7+noise()*31;
+          const y=7+noise()*(FIELD_RADIUS-9);
           c.save();c.translate(x,y);c.scale(.6,2.8);
           const wet=c.createRadialGradient(0,0,.07,0,0,1);
           wet.addColorStop(0,'#b7daed40');wet.addColorStop(1,'#d5eaff00');
@@ -119,6 +129,11 @@ export function createCity(){
       }
     }
     c.restore();
+    // Worn tyre pairs in both lanes of the circular bypass.
+    for(const side of [-1,1])for(const tyre of [-1,1]){
+      c.strokeStyle='#0d182535';c.lineWidth=.43;
+      c.beginPath();c.arc(0,0,bypass+1.95*side+.72*tyre,0,TURN);c.stroke()
+    }
     // Bake short contact shadows and store lighting on the street. This
     // preserves depth on mobile GPUs when shadow maps are switched off.
     const mobile=globalThis.matchMedia?.('(pointer:coarse)').matches??((globalThis.navigator?.maxTouchPoints||0)>0);
@@ -173,7 +188,7 @@ export function createCity(){
     for(const v of [a,b,c]){
       bin.c.push(ink.r,ink.g,ink.b);
       if(kind==='road'){
-        bin.uv.push(.5+v[0]*.01,.5-v[2]*.01);
+        bin.uv.push(.5+v[0]/FIELD_SPAN,.5-v[2]/FIELD_SPAN);
         let shade=1;
         for(const b of blocks){
           const s=Math.max(Math.abs(v[0]-b.x)-b.w*.5,Math.abs(v[2]-b.z)-b.d*.5);
@@ -258,11 +273,13 @@ export function createCity(){
   start();
   // A tiled asphalt table avoids a single giant triangle crossing the
   // software near plane. The flight deck remains as the peripheral apron.
-  for(let i=-15;i<15;i++)for(let j=-15;j<15;j++){
-    const x=i*3+1.5,z=j*3+1.5;if(x*x+z*z>44.3**2)continue;
-    const avenue=Math.abs(x)<7||Math.abs(z+4.5)<6.5||Math.abs(Math.abs(x)-22)<3;
+  const tile=4.2,extent=Math.ceil(asphaltRadius/tile);
+  for(let i=-extent;i<extent;i++)for(let j=-extent;j<extent;j++){
+    const x=(i+.5)*tile,z=(j+.5)*tile,r=Math.hypot(x,z);
+    if(r>asphaltRadius)continue;
+    const avenue=Math.abs(x)<7||Math.abs(z+4.5)<6.5||Math.abs(r-bypass)<4.4||Math.abs(Math.abs(x)-22)<3&&r<35;
     const col=avenue?pick([0x3d4149,0x3c4149,0x3e424a,0x3b4047]):pick([0x454d55,0x474f57,0x454e55]);
-    ground.top(x,.009,z,3,3,col,'road');
+    ground.top(x,.009,z,tile,tile,col,'road');
   }
   function marking(u,v,w,d,c,turn=0){
     frame(u,v,turn).top(0,.019,0,w,d,c,'stone');
@@ -270,8 +287,9 @@ export function createCity(){
   const paint=0xc1c7ba,ochre=0xe09a39;
   // Parallel yellow dividers, recessed service stops and four crosswalks.
   for(let k=0;k<4;k++){
-    const lane=frame(0,-4.5,k*PI/2),end=[47,41,38,41][k];
+    const turn=k*PI/2,lane=frame(0,-4.5,turn),end=FIELD_RADIUS+4.5*cos(turn);
     for(let z=7;z<end;z+=3){
+      if(Math.abs(z+.98-4.5*cos(turn)-bypass)<4.6)continue;
       for(const sign of [-1,1]){
         lane.top(sign*.15,.016,z+.98,.087,2.94,ochre);
         lane.top(sign*6.35,.016,z+.98,.128,2.96,paint);
@@ -299,16 +317,27 @@ export function createCity(){
     for(let i=-8;i<=8;i++)lane.top(i*.702,.017,6.57,.42,1.3,0xacb3b0);
     for(const sign of [-1,1]){
       lane.top(sign*3.18,.018,8.17,5.94,.22,paint);
-      for(const z of [13,25,34]){
+      for(const z of [13,25,32,55,62]){
         const x=sign*1.65;
         lane.top(x,.018,z,.172,1.98,paint);
         triangle(lane.p(x-.54,.02,z+.68),lane.p(x+.54,.02,z+.68),lane.p(x,.02,z-.35),paint);
       }
     }
   }
-  for(let i=0;i<46;i++){
-    const a=TURN*i/46;
-    marking(sin(a)*40.6,cos(a)*40.6,4.65,.14,ochre,a);
+  // Painted arcs leave a gap at each cross street. A full turning
+  // circle is available between the old core and the new outer batteries.
+  const arc=(a,b,r,w,col)=>{
+    const at=(angle,d)=>[sin(angle)*d,.017,cos(angle)*d];
+    quad(at(a,r+w/2),at(b,r+w/2),at(b,r-w/2),at(a,r-w/2),col)
+  };
+  for(let i=0;i<80;i++){
+    const a=TURN*i/80,b=TURN*(i+1)/80,m=(a+b)*.5;
+    if(Math.abs(sin(m)*bypass)>6.6&&Math.abs(cos(m)*bypass+4.5)>6.6){
+      for(const side of [-1,1])arc(a,b,bypass+side*4.25,.135,paint);
+      arc(a,a+.59*(b-a),bypass,.175,ochre)
+    }
+    const limit=FIELD_RADIUS-.4;
+    marking(sin(a)*limit,cos(a)*limit,4.72,.14,ochre,a);
   }
   streetShadows(blocks,quad);
   const roads=finish('Crossroads'),street=roads.getObjectByName('Crossroads-road');
@@ -451,29 +480,29 @@ export function createCity(){
   }
   // Sparse towers outside the navigable rim keep the sunset in view.
   for(let i=0;i<18;i++){
-    const a=(i+.5)*TURN/18,r=rand(51.8,59);
+    const a=(i+.5)*TURN/18,r=rand(DECK_RADIUS,DECK_RADIUS+7);
     if(Math.abs(sin(a))<.29)continue;
     const h=rand(10,20)+(i%3===0?8:0);
     tower({x:sin(a)*r,z:cos(a)*r,w:rand(8.5,13),d:rand(7,11),h},i,true);
   }
   // Elevated intercity line and articulated train crossing the distant avenue.
   for(const side of [1,-1]){
-    const z=-side*50.8;
+    const z=-side*(FIELD_RADIUS+8);
     for(let j=-3;j<=3;j++){
-      const x=10.2*j,f=frame(x,z);
+      const x=railSpan*j,f=frame(x,z);
       start();
       for(const sign of [-1,1]){
         f.box(sign*.94,0,0,.88,7.63,1.87,steel);
         f.box(sign*.94,0,0,1.21,1.39,2.39,alloy);
       }
       f.box(0,7.41,0,4.9,.74,3.96,0x52606c,true);
-      f.box(0,8.15,0,10.23,.77,4.16,0x273847,true);
+      f.box(0,8.15,0,railSpan+.03,.77,4.16,0x273847,true);
       for(const sign of [-1,1]){
-        f.box(0,8.76,sign*2,10.22,.29,.19,alloy);
-        f.box(0,8.49,sign*2.11,9.84,.073,.076,cyan,false,'lit');
-        f.box(0,8.92,sign*.8,10.21,.19,.14,steel);
+        f.box(0,8.76,sign*2,railSpan+.02,.29,.19,alloy);
+        f.box(0,8.49,sign*2.11,railSpan-.36,.073,.076,cyan,false,'lit');
+        f.box(0,8.92,sign*.8,railSpan+.01,.19,.14,steel);
       }
-      finish('Transit '+side+'-'+j,{x,z,w:10.2,d:4.2,h:9.11});
+      finish('Transit '+side+'-'+j,{x,z,w:railSpan,d:4.2,h:9.11});
     }
     start();
     const train=frame(0,0);
@@ -491,15 +520,15 @@ export function createCity(){
   }
   // Guard rails at the perimeter and small signal cabinets on the pavement.
   for(let i=0;i<24;i++){
-    const angle=i*TURN/24,x=sin(angle)*43.1,z=cos(angle)*43.1;
+    const angle=i*TURN/24,x=sin(angle)*(FIELD_RADIUS+2.1),z=cos(angle)*(FIELD_RADIUS+2.1);
     start();const f=frame(x,z,angle+PI);
-    f.box(0,0,0,7.6,.59,.85,0x646f76);
-    f.box(0,.585,0,7.51,.17,.68,0x222c36);
-    for(let k=-3;k<=3;k++)f.bar(k-.32,.11,k+.12,.57,.436,.22,k%2?amber:black);
+    f.box(0,0,0,13.2,.59,.85,0x646f76);
+    f.box(0,.585,0,13.11,.17,.68,0x222c36);
+    for(let k=-3;k<=3;k++)f.bar(k*1.82-.39,.11,k*1.82+.16,.57,.436,.29,k%2?amber:black);
     if(i%2===0){
       for(const s of [-1,1]){
-        f.box(s*3.38,.12,0,.23,2.17,.29,steel);
-        f.box(s*3.38,2.19,0,.27,.42,.33,amber,false,'lit');
+        f.box(s*5.92,.12,0,.23,2.17,.29,steel);
+        f.box(s*5.92,2.19,0,.27,.42,.33,amber,false,'lit');
       }
     }
     finish('Crash barrier '+i,{x,z,w:4,d:4,h:1.4});
@@ -646,9 +675,9 @@ export function createCity(){
       }
     }
     for(let i=0;i<trains.length;i++){
-      const unit=trains[i],x=(time*7.3+34+i*28)%84-42;
+      const unit=trains[i],x=(time*9.2+34+i*39)%116-58;
       unit.position.x=i?-x:x;
-      unit.visible=Math.abs(x)<32&&unit.position.distanceToSquared(eye)>13*13;
+      unit.visible=Math.abs(x)<45&&unit.position.distanceToSquared(eye)>13*13;
     }
     street.material=cpu?roadSoftware:materials.road;
     shadows.visible=cpu;

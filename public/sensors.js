@@ -1,6 +1,7 @@
 // One bearing per target for the radar, the lock button and keyboard controls.
 // Bearing zero = forward. Positive angles sweep clockwise towards the right.
-const tau=2*Math.PI,normalScale=1.33;
+import {FIELD_RADIUS} from './field.js';
+const tau=2*Math.PI,normalScale=1.33,inner=16,outer=57;
 export function contacts(enemies,origin,yaw,canSee){
  const c=Math.cos(yaw),s=Math.sin(yaw),rows=[];
  for(const unit of enemies){
@@ -9,35 +10,94 @@ export function contacts(enemies,origin,yaw,canSee){
   const range=Math.hypot(dx,dz),bearing=Math.atan2(c*dx+s*dz,s*dx-c*dz);
   rows.push({unit,bearing,range,clear:canSee(unit)})
  }
- return projectRadar(rows,normalScale)
+ return projectRadar(rows,overview(rows))
 }
 
 // Use the same metres-to-pixels ratio for buildings, targets and touch input.
 // If two contacts line up, spread the symbols in depth without rotating them.
 export function projectRadar(rows,scale){
  const ordered=rows.slice().sort((a,b)=>a.range-b.range);
- for(let i=0;i<ordered.length;i++){
-  const row=ordered[i],a=Math.sin(row.bearing),b=-Math.cos(row.bearing);
-  let r=Math.max(16,row.range*scale);
-  for(let j=0;j<i&&r<57;j++){
-   const near=ordered[j];
-   const side=a*near.y-b*near.x;
-   if(Math.abs(side)<15){
-    const along=a*near.x+b*near.y;
-    r=Math.max(r,along+Math.sqrt(225-side*side))
+ // Place the nearest contacts first. If several run up against the outer
+ // bezel, work back from it instead of stacking untappable markers there.
+ // Reduce spacing only when a line of targets exceeds the usable radial span.
+ function fit(gap){
+   let overflow=false;
+   for(let i=0;i<ordered.length;i++){
+     const row=ordered[i],a=Math.sin(row.bearing),b=-Math.cos(row.bearing);
+     let r=Math.max(inner,Math.min(outer,row.range*scale));
+     for(let j=0;j<i;j++){
+       const near=ordered[j],side=a*near.y-b*near.x;
+       if(Math.abs(side)<gap){
+         const along=a*near.x+b*near.y;
+         r=Math.max(r,along+Math.sqrt(gap*gap-side*side))
+       }
+     }
+     if(r>outer){r=outer;overflow=true}
+     row.x=a*r;row.y=b*r
    }
-  }
-  r=Math.min(r,57);
-  row.x=a*r;row.y=b*r
+   if(!overflow)return true;
+   for(let i=ordered.length-2;i>=0;i--){
+     const row=ordered[i],a=Math.sin(row.bearing),b=-Math.cos(row.bearing);
+     let r=row.x*a+row.y*b;
+     for(let j=i+1;j<ordered.length;j++){
+       const far=ordered[j],side=a*far.y-b*far.x,along=a*far.x+b*far.y;
+       if(along>0&&Math.abs(side)<gap){
+         const bound=Math.sqrt(gap*gap-side*side);
+         r=Math.min(r,along-bound)
+       }
+     }
+     if(r<inner-1e-5)return false;
+     row.x=a*r;row.y=b*r
+   }
+   return true
+ }
+ if(!fit(15)){
+   for(let n=3;n<ordered.length;n++)if(fit((outer-inner)/n))return rows;
+   // In a tightly packed fan the inward and outward constraints can
+   // conflict. Equal radial intervals guarantee distinct touch centres.
+   for(let i=0;i<ordered.length;i++){
+     const row=ordered[i],r=inner+(outer-inner)*i/(ordered.length-1);
+     row.x=Math.sin(row.bearing)*r;row.y=-Math.cos(row.bearing)*r
+   }
  }
  return rows
 }
 
+// The most distant contact can now be a full field diameter away. Keep
+// the same linear map for roads and units, zooming in for close combat.
+function overview(rows){
+ let far=0;
+ for(const row of rows)far=Math.max(far,row.range);
+ return Math.min(normalScale,54/Math.max(1,far))
+}
 export function nextScale(rows,scale,dt){
  let nearest=16;
  for(const row of rows)if(row.clear)nearest=Math.min(row.range,nearest);
- const t=Math.min(1,(16-nearest)/12),goal=normalScale+3.4*t*t*(3-2*t);
+ const t=Math.min(1,(16-nearest)/12),wide=overview(rows);
+ const goal=wide+(normalScale+3.4-wide)*t*t*(3-2*t);
  return scale+(goal-scale)*(1-Math.exp(-Math.min(.1,Math.max(0,dt))*11))
+}
+
+// This path uses the same rotation and scale as the buildings. Shade
+// just the unreachable side of the boundary, with a warmer lip up close.
+function fieldEdge(c,origin,scale){
+ const d=Math.hypot(origin.x,origin.z),left=FIELD_RADIUS-d;
+ if(left*scale>=65)return;
+ const x=-origin.x*scale,y=-origin.z*scale,r=FIELD_RADIUS*scale;
+ const near=Math.max(0,Math.min(1,(18-left)/12));
+ c.save();
+ const opacity=Math.min(1,(65-left*scale)/8);c.globalAlpha=opacity;
+ c.beginPath();c.rect(-66,-66,132,132);c.moveTo(x+r,y);c.arc(x,y,r,0,tau);
+ c.fillStyle='#020b18a8';c.fill('evenodd');
+ c.beginPath();c.arc(x,y,r,0,tau);
+ c.lineWidth=3.8;c.strokeStyle='#051426ad';c.stroke();
+ c.lineWidth=1.65;c.strokeStyle='#9de9ffac';c.stroke();
+ if(near>0){
+   const at=Math.atan2(-y,-x),half=24/r;
+   c.globalAlpha=opacity*near;c.beginPath();c.arc(x,y,r,at-half,at+half);
+   c.strokeStyle='#ffbe6d';c.lineWidth=2.35;c.stroke()
+ }
+ c.restore()
 }
 
 export function cycle(rows,selected,dir){
@@ -63,7 +123,7 @@ export function pickContact(rows,x,y,slop){
 export function tacticalRadar(el,lockButton,delta,active,choose,rotate,toggle){
  const ctx=el.getContext('2d');
  let rows=[],held=null,drag=null,scale=normalScale,lastTime=0;
- function reset(){rows=[];held=drag=null}
+ function reset(){rows=[];held=drag=null;scale=normalScale;lastTime=0}
  function point(e){
   const b=el.getBoundingClientRect(),size=Math.min(b.width,b.height);
   if(!size)return null;
@@ -113,7 +173,7 @@ export function tacticalRadar(el,lockButton,delta,active,choose,rotate,toggle){
  });
  el.onclick=e=>{if(e.detail===0&&active())rotate(1)};
  function paint(list,selected,origin,yaw,buildings,clock,pursuit){
-  if(clock<lastTime)scale=normalScale;
+  if(!held&&(clock<lastTime||!lastTime))scale=overview(list);
   if(!held)scale=nextScale(list,scale,clock-lastTime);
   lastTime=clock;
   rows=projectRadar(list,scale);
@@ -127,13 +187,13 @@ export function tacticalRadar(el,lockButton,delta,active,choose,rotate,toggle){
   for(const r of [21,42]){disk(0,0,r);c.stroke()}
   c.fillStyle='#8cdcff21';c.beginPath();c.moveTo(0,0);c.arc(0,0,66,-2.22,-.92);c.closePath();c.fill();
   c.beginPath();c.moveTo(-65,0);c.lineTo(65,0);c.moveTo(0,-65);c.lineTo(0,65);c.stroke();
-  c.save();c.rotate(-yaw);c.scale(scale,scale);
+  c.save();c.rotate(-yaw);c.save();c.scale(scale,scale);
   c.fillStyle='#719fbc50';c.strokeStyle='#afd8eb96';c.lineWidth=.65;
   for(const {x,z,w,d} of buildings){
    const l=x-origin.x-w/2,t=z-origin.z-d/2;
    c.fillRect(l,t,w,d);c.strokeRect(l,t,w,d)
   }
-  c.restore();
+  c.restore();fieldEdge(c,origin,scale);c.restore();
   c.save();
   for(let i=0;i<36;i++){
    c.fillStyle=i%9?'#9dc5d982':'#cff6ff';c.fillRect(-.77,-65,1.54,i%9?2.6:5.5);c.rotate(tau/36)

@@ -1,3 +1,4 @@
+import { FIELD_RADIUS, inField } from '../public/field.js';
 /** Short-lived two-player rooms. Clients simulate movement and hit detection.
  * D1 arbitrates squad membership, the battle clock, damage budgets and results.
  * Tokens never travel to a rival and only their digests persist in storage.
@@ -60,8 +61,10 @@ async function readBody(request: Request) {
 const index = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 3;
 function validPose(p: unknown) {
   if (!p || typeof p !== "object" || Array.isArray(p)) return false;
-  const bounds: Record<string, number> = { x: 41.5, z: 41.5, y: 9, yaw: 3.15, n: 1e6 };
+  const bounds: Record<string, number> = { x: FIELD_RADIUS + .01, z: FIELD_RADIUS + .01, y: 9, yaw: 3.15, n: 1e6 };
   if (!Object.keys(bounds).every(k => Object.hasOwn(p, k))) return false;
+  const { x, z } = p as Record<string, unknown>;
+  if (typeof x !== 'number' || typeof z !== 'number' || !inField(x, z)) return false;
   return Object.entries(p).every(([key, v]) => {
     if (!Number.isFinite(v)) return false;
     if (key === "x" || key === "z" || key === "yaw") return Math.abs(v) <= bounds[key];

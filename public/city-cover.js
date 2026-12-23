@@ -71,8 +71,8 @@ export function battery(frame,quad,b,id){
       panel(mid,.84,v+.111,bw,h-1.77,id%2?0x693e35:0x283d51,'stone');
       panel(mid,h-1.11,v+.12,bw,.18,rail,'stone');
       if(i===0&&bay>1.64){
-        // Stencilled municipal bank number, 01–06, distinct from warnings.
-        text('0'+(id-7),mid,h*.53,v+.126,Math.min(1.12,bw*.83),0xb9c6bf);
+        // Stencilled municipal bank number, 01–12, distinct from warnings.
+        text(String(id-7).padStart(2,'0'),mid,h*.53,v+.126,Math.min(1.12,bw*.83),0xb9c6bf);
       }else{
         for(let j=0;j<6;j++)panel(mid,h-1.34-j*.17,v+.126,bw*.79,.098,dark);
       }

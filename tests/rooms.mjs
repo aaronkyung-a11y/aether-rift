@@ -44,7 +44,7 @@ async function pair() {
   const guest = await call({action:'join',pilot:1,code:host.code});
   return [host,guest];
 }
-const pose = {x:41,z:-41,y:0,yaw:-3.1415,n:2,a:-1,b:39,f:0,k:0};
+const pose = {x:72,z:0,y:0,yaw:-3.1415,n:2,a:-1,b:39,f:0,k:0};
 const sync = (p,seq,opts={},status=200)=> call({action:'sync',code:p.code,token:p.token,seq,...opts},status);
 const leave = p=>call({action:'leave',code:p.code,token:p.token});
 try{
@@ -69,7 +69,9 @@ assert.equal((await sync(h,3,{pose,damage:720})).hp[1],1-720/7440);
 assert.equal((await sync(h,3,{damage:720})).hp[1],1-720/7440);
 assert.equal((await sync(h,2,{damage:720})).hp[1],1-720/7440);
 assert.deepEqual((await sync(g,3)).pose,pose);
-assert.equal((await sync(h,4,{pose:{...pose,x:55}},400)).error,'invalid');
+for (const [x,z] of [[73,0],[0,-73],[55,55],[72,1.5]]) {
+ assert.equal((await sync(h,4,{pose:{...pose,x,z}},400)).error,'invalid');
+}
 assert.equal((await sync(h,4,{pose:{...pose,b:'abc'}},400)).error,'invalid');
 assert.equal((await sync(h,4,{pose:{...pose,unwanted:true}},400)).error,'invalid');
 assert.equal((await sync(h,4,{damage:40000})).hp[1],3440/7440);

@@ -1,14 +1,14 @@
-#guide #coverOpen{
+#guide :is(#districtOpen,#coverOpen){
  display:inline-flex;align-items:center;justify-content:center;gap:.52em;min-height:38px;margin-top:.66em;
  padding:.36em 1.14em;background:linear-gradient(111deg,#ffba6e,#ff813b);color:#221307;font-size:1em;font-weight:850;
  border:1px solid #ffd59c;border-radius:3px
 }
-#guide :is(#alertOpen,#coverOpen,#poseOpen) svg{width:1.24em;height:1.24em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
-#guide #coverOpen:is(:hover,:focus-visible),#guide .rangeLinks button:hover{filter:brightness(1.15)}
+#guide :is(#alertOpen,#coverOpen,#poseOpen,#districtOpen) svg{width:1.24em;height:1.24em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+#guide :is(#districtOpen,#coverOpen):is(:hover,:focus-visible),#guide .rangeLinks button:hover{filter:brightness(1.15)}
 #guide :is(#coverOpen,#alertOpen).shortcut{outline:2px solid #ffe7c0;outline-offset:2px}
-#guide :is(#rangeOpen,#soundOpen,#alertOpen,#poseOpen){background:#132635;border-color:#6fa0b5;color:#dcf7ff}
+#guide :is(#rangeOpen,#soundOpen,#alertOpen,#poseOpen,#coverOpen){background:#132635;border-color:#6fa0b5;color:#dcf7ff}
 @media(max-height:490px),(max-width:810px){
- #guide #coverOpen{min-height:34px;margin-top:5px}
+ #guide :is(#districtOpen,#coverOpen){min-height:34px;margin-top:5px}
  #guide .rangeLinks button:is(#alertOpen,#poseOpen){font-size:12px;min-height:34px;padding:0 9px}
 }
 #coverHud{

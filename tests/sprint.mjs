@@ -1,3 +1,4 @@
+import {FIELD_RADIUS,SPAWN_RADIUS} from '../public/field.js';
 // This harness runs the actual game module. A fake performance clock lets
 // pause, slow motion, time-out and restart be tested without real sleeps.
 import assert from 'node:assert/strict';
@@ -86,9 +87,9 @@ if(process.argv.includes('--balance')){
  console.table(rows);
  process.exit(0)
 }
-for(let k=0;k<4;k++)for(let r=0;r<=41;r+=1)for(let a=0;a<72;a++){
+for(let k=0;k<4;k++)for(let r=0;r<=FIELD_RADIUS;r+=1)for(let a=0;a<72;a++){
  const at=new Vector3(0,0,r),{point}=entryPoint(at,a*Math.PI/36,k);
- assert.ok(point&&point.length()<=37.0001&&at.distanceTo(point)>=11);
+ assert.ok(point&&point.length()<=SPAWN_RADIUS+.0001&&at.distanceTo(point)>=11);
 }
 launch();
 assert.equal(sim.mode,'fight');assert.equal(sim.hostiles.length,1);

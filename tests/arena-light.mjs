@@ -91,4 +91,4 @@ for(const area of [0,3,1,2,4,5,6,7,0]){
  if(previous)assert.notDeepEqual(previous,pixels);
  previous=pixels.slice()
 }
-console.log('8 arena lights, map transitions, CPU and mobile shadows, 14 roof clips and pool limits passed');
+console.log(`8 arena lights, map transitions, CPU and mobile shadows, ${blocks.length} roof clips and pool limits passed`);

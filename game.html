@@ -15,7 +15,7 @@
 <button id="shareApp" class="tool" type="button" aria-label="친구에게 공유" title="친구에게 공유"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/></svg><span><span>친구에게 </span>공유</span></button>
 <button id="bayOpen" class="tool" aria-label="3D 격납고" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5m-9 5v10M8 4.8l9 5"/></svg><span>격납고</span></button>
 <button id="mapOpen" class="tool" aria-label="전장 선택" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/></svg><span>전장<span class="mapCurrent"> · <span id="mapChoice">순환 작전</span></span></span></button>
-<button id="help" class="tool" aria-label="조작법 · V32 변경점" aria-haspopup="dialog" title="조작법 · V32 변경점"><svg viewBox="0 0 24 24"><path d="M8 6h8q4 0 5 6l1 5c.6 4-3 4-5 1l-2-2H9l-2 2c-2 3-5.6 3-5-1l1-5q1-6 5-6Z"/><path d="M6 11.4h4m-2-2v4m7-1h.2m2.4-2.3h.2"/></svg><span>조작법</span><b id="releaseTag" aria-hidden="true">V32</b></button>
+<button id="help" class="tool" aria-label="조작법 · V33 변경점" aria-haspopup="dialog" title="조작법 · V33 변경점"><svg viewBox="0 0 24 24"><path d="M8 6h8q4 0 5 6l1 5c.6 4-3 4-5 1l-2-2H9l-2 2c-2 3-5.6 3-5-1l1-5q1-6 5-6Z"/><path d="M6 11.4h4m-2-2v4m7-1h.2m2.4-2.3h.2"/></svg><span>조작법</span><b id="releaseTag" aria-hidden="true">V33</b></button>
 <button id="sound" class="tool" aria-label="소리 끄기" title="소리 끄기"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="soundOn" d="M15.8 8.4q3.4 3.6 0 7.2M18.8 5q6.4 7 0 14"/><path class="soundOff" d="m16 9 6 6m0-6-6 6"/></svg></button>
 <button id="hangarFlip" class="tool" title="화면 180° 돌리기" aria-label="화면 180° 돌리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 0 1 15-6l2 2m-5 0h5V2M21 13a9 9 0 0 1-15 6l-2-2m5 0H4v5"/><rect x="7.5" y="9.5" width="9" height="5" rx=".65"/></svg></button>
 <button id="full" class="tool" aria-label="전체 화면" title="전체 화면"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button></div>
@@ -97,7 +97,7 @@
 </section>
 <section class="overlay" id="mapView" hidden>
  <div class="dialog mapDialog" role="dialog" aria-modal="true" aria-labelledby="mapTitle">
- <div class="mapHeader"><div><div class="eyebrow">OPERATION RIFT</div><h2 id="mapTitle">전장 선택</h2></div>
+ <div class="mapHeader"><div><div class="eyebrow">OPERATION RIFT　 /　 지름 144m</div><h2 id="mapTitle">전장 선택</h2></div>
  <button id="mapClose" aria-label="전장 선택 닫기"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button></div>
  <div class="mapModes">
   <button class="mapOption tour" aria-pressed="true"><b>순환 작전</b><span>12웨이브 · 보스 4기</span></button>
@@ -113,7 +113,7 @@
  <button class="mapOption luna" aria-pressed="false"><small>07　/　LUNAR</small><b>달 관측소</b><span>저중력 · 체공 시간 증가</span></button>
  <button class="mapOption rift" aria-pressed="false"><small>08　/　ECLIPSE</small><b>균열의 성소</b><span>궁극기 충전 속도 1.5배</span></button>
  </div>
- <p>개별 전장은 보스까지 3웨이브입니다. 격파전은 60초 동안 한 기씩 상대하며 파일럿별 최고 기록을 겨룹니다.</p>
+ <p>전장 8곳 모두 지름 144m로 확장됐습니다. 개별 전장은 보스까지 3웨이브, 격파전은 60초입니다.</p>
  </div>
 </section>
 <section id="guide" class="overlay" hidden>
@@ -122,9 +122,10 @@
 <div class="manualMode" role="group" aria-label="조작 기기"><button id="pcMode" aria-pressed="true">PC</button><button id="touchMode" aria-pressed="false">모바일</button></div>
 <button id="closeGuide" aria-label="조작법 닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
 <div class="releaseNote">
-<strong>V32</strong>
-<div class="newDrill"><b>전장 조명과 엄폐 사격</b>
-<span>제9구역에서 레아로 세 발을 맞힌 뒤 반격이 끝날 때까지 숨으세요. 포신이 벽에 걸리면 조준선에 표시됩니다.</span>
+<strong>V33</strong>
+<div class="newDrill"><b>전장 지름 82m → 144m</b>
+<span>8개 전장의 이동 면적이 약 3.1배로 넓어졌습니다. 제9구역의 순환도로를 따라 적의 측면을 노려 보세요.</span>
+<button type="button" id="districtOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5 10 9 18 5M2 10 10 14 18 10"/></svg>제9구역 출격</button>
 <button type="button" id="coverOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 17 5v5q0 5-7 8-7-3-7-8V5Z M6 10h8M10 6v8"/></svg>엄폐 사격 훈련</button>
 <em id="updateReady" hidden>새 버전이 준비됐습니다. 전투를 마친 뒤 게임 창을 모두 닫고 다시 열면 적용됩니다.</em></div>
 <div class="rangeLinks">

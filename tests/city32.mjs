@@ -16,8 +16,10 @@ root.traverse(o=>{
   triangles+=geometry.attributes.position.count/3;
   for(const attr of Object.values(geometry.attributes))assert(attr.array.every(Number.isFinite));
 });
-assert(draws<=160&&triangles<28000);
-assert.equal(blocks.length,14);
+// Keep the original geometry budget, plus two batches per new bank
+// and a bounded allowance for the added road, lamps and six batteries.
+assert.equal(blocks.length,20);
+assert(draws<=160+2*(blocks.length-14)&&triangles<28000+5000);
 
 // The software projector and the desktop directional light must agree.
 const light=arenaLights[3],low=new T.Box3().setFromObject(streetShade);
@@ -63,4 +65,4 @@ for(const [i,b] of blocks.entries()){
 }
 assert.equal(textures.size,1);
 assert.equal([...textures][0].image.width,128);
-console.log('District 9: 14 roofs, 196 sight lines, contact patches and shadows passed.',triangles,'triangles');
+console.log('District 9:',blocks.length,'roofs,',blocks.length*14,'sight lines, contact patches and shadows passed.',triangles,'triangles');

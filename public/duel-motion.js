@@ -1,3 +1,4 @@
+import {bound} from './field.js';
 import {traceLaser,emitLaser} from './laser.js';
 // The network carries root motion and action counters. The receiver rebuilds
 // the normal pilot rig locally, without ever simulating opponent damage.
@@ -92,6 +93,7 @@ export function stepRival(d,dt,worldTime,player,fx,sig,pan,onBlock){
  d.age+=dt;
  const f=d.age<.58?p.f:0;
  const target=d.goal.clone().addScaledVector(d.velocity,Math.min(.076,d.age)*Math.max(0,1-d.age*2));
+ bound(target);
  target.y=Math.max(0,Math.min(8.5,target.y));
  m.position.lerp(target,1-Math.exp(-dt*23));
  repel(m.position,1.28);

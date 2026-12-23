@@ -186,6 +186,10 @@ async function launch(training=false,drill=1){
  $('hint').textContent=''}catch(e){exitField();console.error(e);$('hint').textContent='불러오지 못했어요. 새로고침 후 다시 시도해 주세요.'}finally{loading=false;clearTimeout(timer);$('menu').inert=false;$('start').style.filter=''}
 }
 $('start').onclick=()=>launch();
+$('districtOpen').onclick=()=>{
+ if(loading)return;
+ guide(false);chooseMap($('mapView').querySelector('.mapOption.district'));launch()
+};
 $('coverOpen').onclick=()=>{
  if(loading)return;
  guide(false);select(2);launch('cover')

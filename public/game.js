@@ -1,3 +1,4 @@
+import {bound,DECK_RADIUS,ENEMY_RADIUS,SPAWN_RADIUS,SHOT_REACH} from './field.js';
 import {TRAINING,CHAIN_WINDOW,FINISH_COLOR,drills,resetChain,beginLink,connect,expireCut,showLinks,trainingGoal} from './chain.js';
 import {COVER,stations,coverLesson,barrelMask,shotPath} from './cover-drill.js';
 import {RANGE,practiceRoom} from './practice.js';
@@ -91,7 +92,7 @@ function mapRules(dt){
  if(duel||(!storm&&zone!==2)||waitWave)return;
  if(zoneClock>=eruption){
   eruption=zoneClock+rand(5.9,7.5)-.35*difficulty;
-  const base=here().clone().addScaledVector(s.v,.21).setY(.145);bound(base,41);
+  const base=here().clone().addScaledVector(s.v,.21).setY(.145);bound(base);
   const others=hostiles.filter(e=>e.alive);
   const second=others.length?others[Math.floor(rand(0,others.length))].mesh.position.clone().setY(.145):null;
   vents.push({at:base,time:1.48,r:storm?4.2:5.15});
@@ -440,11 +441,13 @@ function spawn(round){
   s.hp=Math.min(pilot.hp,s.hp+Math.round(repair*pilot.hp));
   s.en=100;s.exhausted=false;s.blade=s.missile=0;
  }
- const formation=wave.boss?[[0,28]]:[[0,24],[-.66,25],[.66,27],[-1.22,31],[1.24,30],[.31,35]].slice(0,wave.types.length);
+ // Keep the lead unit in immediate reach. Wings can use the new lanes
+ // without moving the entire first encounter out of sight.
+ const formation=wave.boss?[[0,28]]:[[0,24],[-.72,34],[.72,32],[-1.21,44],[1.22,43],[.32,48]].slice(0,wave.types.length);
  const toward=Math.hypot(here().x,here().z)>14?Math.atan2(-here().x,here().z):yaw;
  for(const [j,[a,d]] of formation.entries()){
   const pos=here().clone().addScaledVector(V(sin(toward+a),0,-cos(toward+a)),d);
-  pos.y=0;bound(pos,37);if(flatDist(pos,here())<9)pos.lerp(V(),.58);
+  pos.y=0;bound(pos,SPAWN_RADIUS);if(flatDist(pos,here())<9)pos.lerp(V(),.58);
   enemy(pos,!!wave.boss,j)
  }
  target=null;$('waveTitle').textContent='WAVE  '+pad(round)+'  /  '+pad(operation.length);
@@ -745,7 +748,6 @@ function enemy(pos,big,j,hunter){
  fx.burst(pos,'land','#ff8058',size*.8);return e
 }
 function flatDist(a,b){return Math.hypot(a.x-b.x,a.z-b.z)}
-function bound(p,r=41){const d=Math.hypot(p.x,p.z);if(d>r){p.x*=r/d;p.z*=r/d}}
 // Avoid covering the pilot with the wings of a unit that is behind them.
 // Retain collision, radar and a directional warning, including during a boost.
 function inRearView(e){
@@ -838,7 +840,7 @@ function toggleLock(){
  if(target){target=null;releaseHold=heldFire();refineAim=true;audio.sfx('unlock');return}
  const candidate=crosshair(2)||(assisted&&pickTarget())||locateHunter();if(candidate)lock(candidate);else announce('적 쪽으로 시점을 돌리세요',.72)
 }
-function freeAim(){return V(0,1-2*retY,.8).unproject(camera).sub(camera.position).setLength(108).add(camera.position)}
+function freeAim(){return V(0,1-2*retY,.8).unproject(camera).sub(camera.position).setLength(SHOT_REACH+18).add(camera.position)}
 function guideTarget(){if(target&&blocked(playerCenter(),center(target)))target=null;assistAttack(true);if(target?.alive)return true;if(hintTime<=.1)announce('먼저 락온하세요',.72);return false}
 function muzzle(left=false){const u=hero.userData;return (left?u.muzzleL:u.muzzle).getWorldPosition(V())}
 // The motion rig owns every bone. Set the exhaust before it adds the
@@ -1138,7 +1140,7 @@ function clearShot(from,to,kind){
  return !wall
 }
 function ray(from,to,dmg,width,scale){
- const dir=to.clone().sub(from).normalize(),far=from.clone().addScaledVector(dir,98);
+ const dir=to.clone().sub(from).normalize(),far=from.clone().addScaledVector(dir,SHOT_REACH);
  const shot=shotPath(playerCenter(),from,far),end=shot.end;
  if(!shot.clear)fx.burst(end,'hit','#ffb868',.83);
  sig.emit('rail',shot.from,end,pilot.tint,scale);fx.beam(shot.from,end,pilot.tint,2*scale,.16);
@@ -1519,7 +1521,7 @@ function tryBoost(e,dist,norm,side){
  const choice=[];
  for(const sign of [e.side,-e.side]){
    const direction=norm.clone().multiplyScalar(push).addScaledVector(side,sign*(orbital?.98:.84)).normalize();
-   const to=origin.clone().addScaledVector(direction,stride);bound(to,38);
+   const to=origin.clone().addScaledVector(direction,stride);bound(to,ENEMY_RADIUS-1);
    if(blocked(origin,to,e.radius-.06))continue;
    const delta=to.clone().sub(origin).setY(0),far=flatDist(to,here());
    let gain=delta.length()-(far<6?8:0)+(sign===e.side?.61:0);
@@ -1582,7 +1584,7 @@ function stepEnemies(dt){
     const floor=down?groundAt(p.x,p.z,p.y+.01):e.scout?1.43+.96*sin(clock*1.44+e.offset):0;
     p.y+=clamp(floor-p.y,-18*dt,10*dt);
     if(down)e.recoverLift=0;
-    bound(p,39);
+    bound(p,ENEMY_RADIUS);
     const wall=wallReaction(p,e.radius,oldP,e.recoil);
     if(wall&&!e.wallSpark){
       e.wallSpark=true;
@@ -1600,7 +1602,7 @@ function stepEnemies(dt){
   }
   if(e.stun>0){
    e.stun-=dt;e.hop=null;e.jet=e.bank=e.hover=0;p.y=Math.max(0,p.y-dt*9);
-   bound(p,39);repel(p,e.radius,oldP);enemyMotion(e,dt,oldP);
+   bound(p,ENEMY_RADIUS);repel(p,e.radius,oldP);enemyMotion(e,dt,oldP);
    if(!duel&&zone===3)foldArmor(e.mesh,dt);
    for(const jet of e.mesh.userData.thrusters)jet.visible=false;
    continue
@@ -1608,7 +1610,7 @@ function stepEnemies(dt){
   e.reboost-=dt;
   e.cd-=dt;
   if(e.rush>0){
-    const from=center(e);e.rush=Math.max(0,e.rush-dt);p.addScaledVector(e.velocity,dt);bound(p,39);if(repel(p,e.radius,oldP)){e.rush=0;e.struck=true}fx.beam(from,center(e),e.big?wave.boss.color:'#dd5739',.91,.11);
+    const from=center(e);e.rush=Math.max(0,e.rush-dt);p.addScaledVector(e.velocity,dt);bound(p,ENEMY_RADIUS);if(repel(p,e.radius,oldP)){e.rush=0;e.struck=true}fx.beam(from,center(e),e.big?wave.boss.color:'#dd5739',.91,.11);
     if(!e.struck&&!blocked(center(e),playerCenter())&&flatDist(p,here())<4.75&&Math.abs(p.y-here().y)<3.2){e.struck=true;take(129,playerCenter(),e)}
     if(e.rush<=0)fx.burst(center(e),'blade','#fa3424',.62);
     if(!e.alive||mode!=='fight')continue
@@ -1619,6 +1621,8 @@ function stepEnemies(dt){
      e.attack=moves[e.cycle%moves.length];
     }else e.attack=e.sniper?1:e.heavy?(e.cycle%2?0:2):e.scout?0:e.ace?(e.cycle%3===2?0:3):e.cycle%3===2||stage>1&&e.cycle%3===1?1:0;
     if(e.attack===4&&dist>19)e.attack=2;
+    // A rush cannot reach across the field. Use a ranged opener and close.
+    if(e.attack===3&&dist>31)e.attack=0;
     e.wait=tactic?tactic.wait:(e.style===1&&e.attack===2?1.23:e.sniper?.96:e.heavy?.94:e.scout?.53:e.big?(phase?.79:1):e.attack===0?.63:.83)*[1.23,1,.86][difficulty];
     e.tele=e.wait;e.aim=playerCenter();e.cycle++;
     if(e.attack===4&&e.style===3&&phase)announce('이중 충격파 · 상승 유지',1.18)
@@ -1669,23 +1673,26 @@ function stepEnemies(dt){
     if(!route)tryBoost(e,dist,norm,side);
     if(e.hop)boostStep(e,dt);
     else{
-    const speed=tactic?tactic.speed:(e.big?5.45:e.ace?8.72:e.heavy?3.88:e.scout?9.04:e.sniper?5.6:5.83)*[.81,1,1.13][difficulty];
+    // Fade into pursuit at long range, with less circling. Do not change
+    // strafing speeds or attack timing within the normal combat envelope.
+    const pursuit=ease((dist-38)/34);
+    const speed=(tactic?tactic.speed:(e.big?5.45:e.ace?8.72:e.heavy?3.88:e.scout?9.04:e.sniper?5.6:5.83)*[.81,1,1.13][difficulty])*(1+.62*pursuit);
     const approach=clamp((dist-(tactic?tactic.ideal:e.big?12:e.ace?7:e.scout?12:e.sniper?25:15))/7,-1,1);
     if(route)p.add(route.clone().sub(p).setY(0).clampLength(0,dt*speed));
-    else p.addScaledVector(norm,approach*dt*speed).addScaledVector(side,e.side*dt*speed*(tactic?tactic.strafe:e.big?.56:.86));
+    else p.addScaledVector(norm,approach*dt*speed).addScaledVector(side,e.side*dt*speed*(1-.77*pursuit)*(tactic?tactic.strafe:e.big?.56:.86));
     }
     for(const o of hostiles){if(o===e||!o.alive)continue;const push=p.clone().sub(o.mesh.position);push.y=0;if(push.length()<2.55*(e.size+o.size))p.addScaledVector(push.normalize(),dt*4)}
-    bound(p,38.5);
+    bound(p,ENEMY_RADIUS-.5);
   }
   if(e.recoverLift<1)e.recoverLift=Math.min(1,e.recoverLift+dt*2.5);
   p.y=(e.scout?1.43+.96*sin(clock*1.44+e.offset):stage>=2&&e.type===2?Math.max(0,sin(clock*.83+e.offset))*2.73:0)*ease(e.recoverLift??1)+e.hover;
-  bound(p,39);repel(p,e.radius,oldP);
+  bound(p,ENEMY_RADIUS);repel(p,e.radius,oldP);
   e.mesh.rotation.y=Math.atan2(relative.x,relative.z);
   poseEnemy(e,dt,oldP,p.y>.15,e.rush>0?1:e.jet)
  }
  if(boss&&phase===0&&boss.hp<boss.max*.52){
   phase=1;announce(wave.boss.ko+' 과부하',1.5);audio.sfx('boss');fx.burst(center(boss),'ult',wave.boss.color,1.1);
-  for(let i of [-1,1]){const pos=boss.mesh.position.clone().addScaledVector(camRight(),i*10).addScaledVector(camForward(),-5);bound(pos,38);enemy(pos,false,(i+1)/2)}
+  for(let i of [-1,1]){const pos=boss.mesh.position.clone().addScaledVector(camRight(),i*10).addScaledVector(camForward(),-5);bound(pos,ENEMY_RADIUS-1);enemy(pos,false,(i+1)/2)}
  }
  for(const ring of shocks){
    ring.age+=dt;
@@ -1701,13 +1708,13 @@ function stepProjectiles(dt){
  for(const m of s.reflect){
    const from=m.p.clone(),e=m.source;
    m.age+=dt;m.p.addScaledVector(m.v,dt);
-   if(!clearShot(from,m.p)||!e.alive){m.age=2;continue}
+   if(!clearShot(from,m.p)||!e.alive){m.expired=true;continue}
    const to=center(e),pt=new T.Line3(from,m.p).closestPointToPoint(to,true,V());
    if(pt.distanceTo(to)<e.size*1.46&&!blocked(pt,to)){
-     m.age=2;hurt(e,m.n,true,'perfect',pt,m.v)
-   }
+     m.expired=true;hurt(e,m.n,true,'perfect',pt,m.v)
+   }else if(to.sub(m.p).dot(m.v)<0)m.expired=true;
  }
- if(s.reflect.length)s.reflect=s.reflect.filter(m=>m.age<1.34);
+ if(s.reflect.length)s.reflect=s.reflect.filter(m=>!m.expired&&m.age<SHOT_REACH/64);
  for(const m of missiles){
    m.age+=dt;if(m.age<=0)continue;
    const launch=m.side&&!m.launched;
@@ -1746,7 +1753,7 @@ function stepProjectiles(dt){
    if(!clearShot(old,m.p)){m.expired=true;continue}
    const seg=new T.Line3(old,m.p),pt=seg.closestPointToPoint(playerCenter(),true,V());
    if(pt.distanceTo(playerCenter())<(m.big?1.95:1.53)&&!blocked(pt,playerCenter())){take(m.n,pt,m.source,m);m.expired=true;if(mode!=='fight')return}
-   if(m.age>4||flatDist(m.p,V())>60)m.expired=true;
+   if(m.age>8||m.p.x*m.p.x+m.p.z*m.p.z>DECK_RADIUS*DECK_RADIUS)m.expired=true;
  }
  danger=danger.filter(m=>!m.expired)
 }
