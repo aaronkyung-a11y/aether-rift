@@ -182,8 +182,9 @@ function chooseMap(node){
  const sprint=node===timed;
  region=sprint?-2:fields.indexOf(node)-1;select(selected);
  $('mapChoice').textContent=node.querySelector('b').textContent;
- $('startLabel').textContent=sprint?'60초 격파전':'출격하기';
- $('start').setAttribute('aria-label',sprint?'60초 격파전 출격':'출격하기');
+ const action=sprint?'60초 격파전':region===9?'레이드 출격':region===8?'편대 출격':'출격하기';
+ $('startLabel').textContent=action;
+ $('start').setAttribute('aria-label',sprint?'60초 격파전 출격':action);
  $('start').classList.toggle('timed',sprint);
  regions.forEach(b=>b.setAttribute('aria-pressed',String(b===node)));
 }
@@ -201,6 +202,13 @@ async function launch(training=false,drill=1,special=null){
  $('hint').textContent=''}catch(e){exitField();console.error(e);$('hint').textContent='불러오지 못했어요. 새로고침 후 다시 시도해 주세요.'}finally{loading=false;clearTimeout(timer);$('menu').inert=false;$('start').style.filter=''}
 }
 $('start').onclick=()=>launch();
+function sortie(id){
+ if(loading)return;
+ if(!$('guide').hidden)guide(false);
+ chooseMap($(id+'Choice'));launch()
+}
+$('raidGate').onclick=$('raidLaunch').onclick=()=>sortie('raid');
+$('metroLaunch').onclick=()=>sortie('metro');
 $('districtOpen').onclick=()=>{
  if(loading)return;
  guide(false);chooseMap($('mapView').querySelector('.mapOption.district'));launch()
@@ -271,7 +279,11 @@ const sprintRoute=/^#sprint(?:\/(lyra|kael|rhea|sol))?$/.exec(window.location?.h
 const switchRoute=window.location?.hash==='#training/lyra/switch';
 const benchRoute=/^#workshop(?:\/(lyra|kael|rhea|sol))?$/.exec(window.location?.hash||'');
 const missionRoute=/^#missions(?:\/([1-8]))?$/.exec(window.location?.hash||'');
-if(missionRoute)board.open(missionRoute[1]?Number(missionRoute[1])-1:undefined);
+const sortieRoute=/^#(raid|metro)(?:\/(lyra|kael|rhea|sol))?$/.exec(window.location?.hash||'');
+if(sortieRoute){
+ if(sortieRoute[2])select(pilots.findIndex(p=>p.id===sortieRoute[2]));
+ chooseMap($(sortieRoute[1]+'Choice'))
+}else if(missionRoute)board.open(missionRoute[1]?Number(missionRoute[1])-1:undefined);
 else if(benchRoute){
  if(benchRoute[1])select(pilots.findIndex(p=>p.id===benchRoute[1]));
  bench.open(selected,false)
@@ -305,13 +317,13 @@ let duelPanel;
 $('duelOpen').onclick=async()=>{
  if(loading||$('menu').hidden||$('menu').inert)return;
  if(document.documentElement.hasAttribute('data-static-pwa')){
-   location.assign('https://aether-rift-mecha.yellowdonkey129.chatgpt.site/#duel/'+pilots[selected].id+'/'+(region>=0?region:3));
+   location.assign('https://aether-rift-mecha.yellowdonkey129.chatgpt.site/#duel/'+pilots[selected].id+'/'+(region>=0&&region<8?region:3));
    return
  }
  stopDemo();audio.start();audio.sfx('ui');loading=true;
  try{
   duelPanel??=(await import('./duel.js')).lobby({pilots,select,preload,enterField,exitField});
-  duelPanel.open(selected,region);
+  duelPanel.open(selected,region<8?region:3);
  }catch{$('hint').textContent='대전실을 불러오지 못했어요. 연결을 확인하세요.'}
  finally{loading=false}
 };

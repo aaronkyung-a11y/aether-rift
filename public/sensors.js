@@ -1,6 +1,6 @@
 // One bearing per target for the radar, the lock button and keyboard controls.
 // Bearing zero = forward. Positive angles sweep clockwise towards the right.
-import {FIELD_RADIUS} from './field.js';
+import {FIELD_RADIUS,metropolis} from './field.js';
 const tau=2*Math.PI,normalScale=1.33,inner=16,outer=57;
 export function contacts(enemies,origin,yaw,canSee){
  const c=Math.cos(yaw),s=Math.sin(yaw),rows=[];
@@ -189,7 +189,19 @@ export function tacticalRadar(el,lockButton,delta,active,choose,rotate,toggle){
   c.beginPath();c.moveTo(-65,0);c.lineTo(65,0);c.moveTo(0,-65);c.lineTo(0,65);c.stroke();
   c.save();c.rotate(-yaw);c.save();c.scale(scale,scale);
   c.fillStyle='#719fbc50';c.strokeStyle='#afd8eb96';c.lineWidth=.65;
-  for(const {x,z,w,d} of buildings){
+  if(metropolis){
+   // Full-height boulevard and southern expressway on the same rotating
+   // grid as the touch targets. Split the deck when its supports fail.
+   c.save();
+   c.fillStyle='#68cbef33';c.fillRect(-origin.x-5,-origin.z-FIELD_RADIUS,10,2*FIELD_RADIUS);
+   c.fillStyle='#d985485c';
+   for(const b of buildings)if(b.kind==='flyover'||b.kind==='causeway'){
+     c.fillRect(b.x-origin.x-b.w/2,b.z-origin.z-b.d/2,b.w,b.d)
+   }
+   c.restore()
+  }
+  for(const {x,z,w,d,bottom} of buildings){
+   if(bottom)continue;
    const l=x-origin.x-w/2,t=z-origin.z-d/2;
    c.fillRect(l,t,w,d);c.strokeRect(l,t,w,d)
   }

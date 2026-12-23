@@ -1,12 +1,15 @@
 // Buildings occupy real world space. Shots, sight tests and movement all use
 // the same solid extents. Narrow alleys are expanded by the moving unit's radius.
-import {blocks} from './city.js';
-import {bound,SPAWN_RADIUS,ENEMY_RADIUS} from './field.js';
+import {blocks,selectBlocks} from './city.js';
+import {bound,SPAWN_RADIUS,ENEMY_RADIUS,selectField,metropolis} from './field.js';
 import {Vector3} from './three.module.js';
 const V=(x=0,y=0,z=0)=>new Vector3(x,y,z),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const solids=blocks.map(({x,z,w,d,h},id)=>({id,l:x-w/2,r:x+w/2,f:z-d/2,b:z+d/2,h}));
-let walls=solids;
-export function resetBlocks(){
+function footprints(){
+ return blocks.map(({x,z,w,d,h,bottom=0},id)=>({id,l:x-w/2,r:x+w/2,f:z-d/2,b:z+d/2,h,bottom}))
+}
+let solids=footprints(),walls=solids;
+export function resetBlocks(layout=blocks){
+ if(layout!==blocks)return;
  if(walls!==solids){walls=solids;graphs.clear()}
 }
 export function removeBlock(id){
@@ -32,11 +35,16 @@ export function crashSite(p,axis,reach,radius){
 }
 let enabled=false;
 export {enabled as cityEnabled};
-export function setCity(v){enabled=v}
+export function setCity(v,large=false){
+ enabled=v;
+ if(metropolis!==!!(v&&large)){
+   selectField(v&&large);selectBlocks();walls=solids=footprints();graphs.clear()
+ }
+}
 function entry(a,b,o,pad=0){
  let near=0,far=1;
  for(let axis=0;axis<3;axis++){
-  const left=axis===0?o.l:axis===1?o.f:0;
+  const left=axis===0?o.l:axis===1?o.f:o.bottom;
   const right=axis===0?o.r:axis===1?o.b:o.h;
   const start=axis===0?a.x:axis===1?a.z:a.y;
   const delta=(axis===0?b.x:axis===1?b.z:b.y)-start;
@@ -80,6 +88,15 @@ export function repel(p,radius=1.38,prev=null,vel=null,suit=false){
    const r=suit?footprint+(radius-footprint)*clamp((o.h-p.y)/2,0,1):radius;
    const foot=suit?footprint:r*.48;
    if(p.y>=o.h-.001||p.x<=o.l-r||p.x>=o.r+r||p.z<=o.f-r||p.z>=o.b+r)continue;
+   // The elevated deck supports walkers on top and leaves the road below
+   // clear. A boost from inside the tunnel meets the soffit, never the roof.
+   if(o.bottom){
+     const maxY=o.bottom-Math.min(6.95,5.16*radius);
+     if(p.y<=maxY)continue;
+     if(prev&&prev.y<=maxY+.001&&prev.x>o.l-r&&prev.x<o.r+r&&prev.z>o.f-r&&prev.z<o.b+r){
+       p.y=maxY;hit=true;continue
+     }
+   }
    if(prev&&prev.y>=o.h-.002&&p.x>o.l-foot&&p.x<o.r+foot&&p.z>o.f-foot&&p.z<o.b+foot){
     p.y=o.h;hit=true;continue
    }
@@ -137,6 +154,7 @@ function graph(radius){
  if(graphs.has(radius))return graphs.get(radius);
  const nodes=[];
  for(const o of walls){
+  if(o.bottom)continue;
   for(const x of [o.l-radius-.27,o.r+radius+.27])for(const z of [o.f-radius-.27,o.b+radius+.27]){
    const p=V(x,.25,z);
    if(Math.hypot(x,z)<ENEMY_RADIUS-.8&&!blocked(p,p,radius))nodes.push({p,edges:[]})

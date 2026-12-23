@@ -57,6 +57,11 @@ frameSkin.onBeforeCompile=function(shader){
     float tool=dot(vToolPos,vec3(4.3,27.1,1.57));
     brushed+=.023*sin(tool+sin(1.73*tool))*(1.-smoothstep(.021,.073,footprint));
     float enamel=1.-step(.01,vFabFinish.z);
+    // A second, oblique machining pass breaks up the bright strip
+    // reflected in the rolled metal. Attenuate beyond pixel resolution.
+    float mill=dot(vToolPos,vec3(84.,-63.,17.));
+    float swarf=sin(mill+1.3*sin(mill*.17))*enamel*(1.-smoothstep(.24,1.8,fwidth(mill)));
+    brushed+=swarf*.047;
     metalnessFactor=vFabFinish.x;
     roughnessFactor=clamp(vFabFinish.y+brushed,.275,.64);
     diffuseColor.rgb*=1.+brushed*enamel;
@@ -86,6 +91,7 @@ frameSkin.onBeforeCompile=function(shader){
     float glint=1.-smoothstep(.018,.073+roughnessFactor*.14+min(.18,fwidth(dir.y)),line);
     vec3 glintColor=mix(vec3(.31,.55,.87),vec3(.96,.64,.31),smoothstep(-.35,.83,dir.z));
     outgoingLight+=enamel*(coat*(.58-.42*roughnessFactor)+vec3(.045,.071,.105)*fresnel);
+    outgoingLight+=enamel*vec3(.15,.24,.29)*fresnel*metalnessFactor*pow(1.-roughnessFactor,2.)*(.55+.45*swarf);
     outgoingLight+=enamel*glint*glintColor*metalnessFactor*(1.-roughnessFactor)*(.108+.19*fresnel);
 
     ${armorLightGLSL}

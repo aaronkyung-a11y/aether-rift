@@ -3,7 +3,7 @@
 <meta name="theme-color" content="#0a101b"><meta name="description" content="파일럿과 전투 장갑이 하나가 되는 3D 메카 액션. 네 명의 파일럿 중 한 명을 선택해 궤도 도시를 지켜라.">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" sizes="192x192" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Aether Rift">
 <script src="pwa.js"></script><script type="module" src="updates.js"></script><link rel="modulepreload" href="ui.js">
-<title>AETHER RIFT — 에테르 리프트</title><link rel="preload" href="lyra.webp" as="image"><link rel="preload" href="ui.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="menu-v2.css"><link rel="stylesheet" href="combat.css"><link rel="stylesheet" href="maps.css"><link rel="stylesheet" href="field.css"><link rel="stylesheet" href="hangar.css"><link rel="stylesheet" href="bay.css"><link rel="stylesheet" href="pwa.css"><link rel="stylesheet" href="duel.css"><link rel="stylesheet" href="intro.css"><link rel="stylesheet" href="operations.css"><link rel="stylesheet" href="recorder.css"><link rel="stylesheet" href="impact-view.css"><link rel="stylesheet" href="practice.css"><link rel="stylesheet" href="caution.css"><link rel="stylesheet" href="workshop.css"><link rel="stylesheet" href="missions.css"><link rel="stylesheet" href="touch-controls.css"></head>
+<title>AETHER RIFT — 에테르 리프트</title><link rel="preload" href="lyra.webp" as="image"><link rel="preload" href="ui.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="menu-v2.css"><link rel="stylesheet" href="combat.css"><link rel="stylesheet" href="maps.css"><link rel="stylesheet" href="field.css"><link rel="stylesheet" href="hangar.css"><link rel="stylesheet" href="bay.css"><link rel="stylesheet" href="pwa.css"><link rel="stylesheet" href="duel.css"><link rel="stylesheet" href="intro.css"><link rel="stylesheet" href="operations.css"><link rel="stylesheet" href="recorder.css"><link rel="stylesheet" href="impact-view.css"><link rel="stylesheet" href="practice.css"><link rel="stylesheet" href="caution.css"><link rel="stylesheet" href="workshop.css"><link rel="stylesheet" href="missions.css"><link rel="stylesheet" href="touch-controls.css"><link rel="stylesheet" href="expedition.css"></head>
 <body><main id="game" class="booting">
 <section id="intro" aria-label="AaronK"><video src="aaronk.mp4" playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback aria-label="AaronK 로고"></video><button type="button" hidden>로고 재생</button></section>
 <canvas id="scene" aria-label="실시간 3D 전투"></canvas><canvas id="scenefallback" hidden></canvas><canvas id="particles"></canvas><canvas id="fx"></canvas><div class="vignette"></div><div id="damage"></div>
@@ -15,7 +15,7 @@
 <button id="shareApp" class="tool" type="button" aria-label="친구에게 공유" title="친구에게 공유"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/></svg><span><span>친구에게 </span>공유</span></button>
 <button id="bayOpen" class="tool" aria-label="3D 격납고" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5m-9 5v10M8 4.8l9 5"/></svg><span>격납고</span></button>
 <button id="mapOpen" class="tool" aria-label="전장 선택" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/></svg><span>전장<span class="mapCurrent"> · <span id="mapChoice">순환 작전</span></span></span></button>
-<button id="help" class="tool" aria-label="조작법 · V45 변경점" aria-haspopup="dialog" title="조작법 · V45 변경점"><svg viewBox="0 0 24 24"><path d="M8 6h8q4 0 5 6l1 5c.6 4-3 4-5 1l-2-2H9l-2 2c-2 3-5.6 3-5-1l1-5q1-6 5-6Z"/><path d="M6 11.4h4m-2-2v4m7-1h.2m2.4-2.3h.2"/></svg><span>조작법</span><b id="releaseTag" aria-hidden="true">V45</b></button>
+<button id="help" class="tool" aria-label="조작법 · V50 변경점" aria-haspopup="dialog" title="조작법 · V50 변경점"><svg viewBox="0 0 24 24"><path d="M8 6h8q4 0 5 6l1 5c.6 4-3 4-5 1l-2-2H9l-2 2c-2 3-5.6 3-5-1l1-5q1-6 5-6Z"/><path d="M6 11.4h4m-2-2v4m7-1h.2m2.4-2.3h.2"/></svg><span>조작법</span><b id="releaseTag" aria-hidden="true">V50</b></button>
 <button id="sound" class="tool" aria-label="소리 끄기" title="소리 끄기"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="soundOn" d="M15.8 8.4q3.4 3.6 0 7.2M18.8 5q6.4 7 0 14"/><path class="soundOff" d="m16 9 6 6m0-6-6 6"/></svg></button>
 <button id="hangarFlip" class="tool" title="화면 180° 돌리기" aria-label="화면 180° 돌리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 0 1 15-6l2 2m-5 0h5V2M21 13a9 9 0 0 1-15 6l-2-2m5 0H4v5"/><rect x="7.5" y="9.5" width="9" height="5" rx=".65"/></svg></button>
 <button id="full" class="tool" aria-label="전체 화면" title="전체 화면"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button></div>
@@ -46,7 +46,9 @@
 <button type="button" id="duelOpen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2l5 1 12 13-3 3L3 7zM13 18l5-5m-1 4 5 5M14 8l4-5 4-1-1 5-5 4M8 13l-5 4 4 3 4-4M2 22l4-4"/></svg>1:1 대전</button></div>
 <div id="hint" role="status"></div></div></div>
 <div class="identity" aria-live="polite">
-<button id="missionsOpen" aria-haspopup="dialog" aria-controls="missions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7ZM8 14l4-5 4 5M12 10v7"/></svg>특수 임무<b id="missionCount"></b></button>
+<div class="sortieRow">
+<button id="raidGate" aria-label="레비아탄 레이드 출격"><svg viewBox="0 0 28 24" aria-hidden="true"><path fill="currentColor" d="M0 2l10 5 4-5 4 5 10-5-4 11-6 1-4 8-4-8-6-1z"/><path fill="#442315" d="M6 8l5 2-1 2-3-1zm16 0-5 2 1 2 3-1z"/></svg>레비아탄 <b>RAID</b></button>
+<button id="missionsOpen" aria-haspopup="dialog" aria-controls="missions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7ZM8 14l4-5 4 5M12 10v7"/></svg>특수 임무<b id="missionCount"></b></button></div>
 <div class="callSign"><button id="workshopOpen" aria-haspopup="dialog" aria-controls="workshop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 3-1 1q-3 2-1 6L3 19l2 2 10-9q7 2 7-6l-4 3-3-3 3-4z"/></svg>정비소<b id="workshopLevel">LV.1</b></button><span id="call">LYRA</span><div class="stripe"></div></div>
 <div class="unitName"><span id="frameName">세라프</span><i></i><span id="role">고속 근접형</span></div>
 <button id="signature" aria-haspopup="dialog" title="파일럿 스킬 보기">
@@ -144,7 +146,7 @@
 </section>
 <section class="overlay" id="mapView" hidden>
  <div class="dialog mapDialog" role="dialog" aria-modal="true" aria-labelledby="mapTitle">
- <div class="mapHeader"><div><div class="eyebrow">OPERATION RIFT　 /　 지름 144m</div><h2 id="mapTitle">전장 선택</h2></div>
+ <div class="mapHeader"><div><div class="eyebrow">OPERATION RIFT　 /　 V50</div><h2 id="mapTitle">전장 선택</h2></div>
  <button id="mapMissions">특수 임무</button><button id="mapClose" aria-label="전장 선택 닫기"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button></div>
  <div class="mapModes">
   <button class="mapOption tour" aria-pressed="true"><b>순환 작전</b><span>12웨이브 · 보스 4기</span></button>
@@ -159,8 +161,10 @@
  <button class="mapOption squall" aria-pressed="false"><small>06　/　TEMPEST</small><b>폭풍 해상기지</b><span>공중까지 내리치는 낙뢰</span></button>
  <button class="mapOption luna" aria-pressed="false"><small>07　/　LUNAR</small><b>달 관측소</b><span>저중력 · 체공 시간 증가</span></button>
  <button class="mapOption rift" aria-pressed="false"><small>08　/　ECLIPSE</small><b>균열의 성소</b><span>궁극기 충전 속도 1.5배</span></button>
+ <button id="metroChoice" class="mapOption extendedMap" aria-pressed="false"><small>09　/　METROPOLIS</small><b>광역도시</b><span>지름 288m · 3기 편대 · 고가도로 돌파</span></button>
+ <button id="raidChoice" class="mapOption extendedMap" aria-pressed="false"><small>RAID　/　LEVIATHAN</small><b>레비아탄</b><span>이동요새 공략 · 4단계 결전</span></button>
  </div>
- <p>전장 8곳 모두 지름 144m로 확장됐습니다. 개별 전장은 보스까지 3웨이브, 격파전은 60초입니다.</p>
+ <p>광역도시와 레비아탄은 동료 2명과 함께 출격합니다. 멀리 이동할 때는 락온을 풀고 부스트를 길게 누르세요.</p>
  </div>
 </section>
 <section id="guide" class="overlay" hidden>
@@ -169,9 +173,11 @@
 <div class="manualMode" role="group" aria-label="조작 기기"><button id="pcMode" aria-pressed="true">PC</button><button id="touchMode" aria-pressed="false">모바일</button></div>
 <button id="closeGuide" aria-label="조작법 닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
 <div class="releaseNote">
-<strong>V45</strong>
-<div class="newDrill"><b>부위 파손 · 제9구역 건물 붕괴</b>
-<span>팔을 파괴하면 적의 조준이 느려집니다. 강한 일격으로 적을 건물에 날려 길을 여세요.</span>
+<strong>V50</strong>
+<div class="newDrill"><b>레비아탄 · 3기 편대 레이드</b>
+<span>적을 길게 누르면 부위를 조준합니다(T). 편대 명령(C)에서 합동기나 구조를 선택하세요. 요새는 무장과 다리 관절을 순서대로 파괴하세요.</span>
+<button type="button" id="raidLaunch">레이드 출격</button>
+<button type="button" id="metroLaunch">광역도시 출격</button>
 <button type="button" id="breachOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z"/></svg>도심 격파 시연</button>
 <button type="button" id="districtOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5 10 9 18 5M2 10 10 14 18 10"/></svg>제9구역 출격</button>
 <button type="button" id="coverOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 17 5v5q0 5-7 8-7-3-7-8V5Z M6 10h8M10 6v8"/></svg>엄폐 사격 훈련</button>
@@ -305,6 +311,19 @@
 </section>
 <section id="sync" hidden><div class="syncPanel"><small id="linkName"></small><strong id="linkState">장갑 결합 중</strong><div><i id="progress"></i></div></div><button id="skip">건너뛰기</button></section>
 <section id="hud" hidden>
+<div id="tactical">
+ <div id="wingInfo" hidden></div>
+ <div class="tacKeys"><button id="partOpen" aria-label="정밀 조준" hidden>정밀 조준</button><button id="squadOpen" aria-label="편대 명령" hidden>편대 명령</button></div>
+ <div class="tacList" id="parts" hidden>
+  <b>정밀 조준　/　T</b>
+  <button id="part0">센서</button><button id="part1">오른팔</button><button id="part2">왼팔</button><button id="part3">다리</button><button id="part4">부스터</button><button id="part5">흉부 장갑</button>
+  <button id="partOff">자동 조준</button>
+ </div>
+ <div class="tacList" id="orders" hidden>
+  <b>편대 명령　/　C</b>
+  <button id="order-focus">집중 공격</button><button id="order-split">분산 공격</button><button id="order-cover">엄호</button><button id="order-rescue">구조</button><button id="order-link">합동기 발동</button>
+ </div>
+</div>
 <div id="duelNet" role="status" aria-live="polite" hidden></div>
 <div class="hud-top"><div class="mission"><div class="eyebrow"><i></i> <span id="zoneName">노을의 갑판</span></div><strong id="waveTitle">WAVE 01 / 12</strong><span id="objective">적 메카를 섬멸하라</span></div><div class="score"><small id="scoreLabel">SCORE</small><b id="score">000000</b><small id="time">00:00</small></div><button id="pause" aria-label="일시 정지" class="small-button">Ⅱ</button></div>
 <div id="coverHud" hidden>
@@ -329,7 +348,7 @@
 <div class="options">
 <label>락온<select id="aimMode" aria-label="락온 방식"><option value="assist">공격 시 자동</option><option value="manual">수동</option></select></label>
 <button id="sound2" class="outline">소리 끄기</button>
-<label>그래픽<select id="qualityMode" aria-label="그래픽 모드"><option value="auto">자동</option><option value="compat">호환 모드</option></select></label>
+<label>그래픽<select id="qualityMode" aria-label="그래픽 모드"><option value="auto">균형 · 자동</option><option value="high">고화질</option><option value="fast">성능</option><option value="compat">호환 모드</option></select></label>
 <label>이펙트<select id="effectMode" aria-label="이펙트 강도"><option value="normal">기본</option><option value="light">약하게</option></select></label>
 <label>경고음<select id="alertMode" aria-label="경고음 강조"><option value="enhanced">연사 중 강조</option><option value="classic">기존 음향</option></select></label>
 <label>장갑<select id="armorMode" aria-label="장갑 반사"><option value="enhanced">역광 보정</option><option value="classic">기존 반사</option></select></label>

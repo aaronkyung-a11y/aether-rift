@@ -1,14 +1,13 @@
-import {DECK_RADIUS,FIELD_SPAN} from './field.js';
+import {STANDARD_RADIUS,DECK_RADIUS,FIELD_SPAN,metropolis} from './field.js';
 import {ground,formations,shelfColor} from './terrain.js';
 import {arenaLights,makeSunShadows} from './arena-light.js';
 
 // All scene directions use -Z as azimuth zero. Both renderers read exactly
 // the same horizon, deck and runway positions, including across azimuth -PI.
 const TAU=Math.PI*2, cos=Math.cos, sin=Math.sin;
-export const W=4096,H=1728,Y=977,F=W/TAU,R=DECK_RADIUS;
+export const W=4096,H=1728,Y=977,F=W/TAU,R=STANDARD_RADIUS+14;
 export const SHELF=R+43;
-const shadowRange=R+3,sourceDistance=R+48;
-const weather=FIELD_SPAN*.5;
+const originalSpan=R*2+4,weather=originalSpan*.5;
 const surface=(w,h=w)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d')};
 function fallbackSky(c){
   const gradient=c.createLinearGradient(0,0,0,H);
@@ -161,8 +160,7 @@ export function buildArena(T,scene,renderer,skies){
   const mobileShade=sun.castShadow?null:makeSunShadows(T);
   if(mobileShade)scene.add(mobileShade.mesh);
   sun.shadow.mapSize.set(1024,1024);
-  Object.assign(sun.shadow.camera,{left:-shadowRange,right:shadowRange,top:shadowRange,bottom:-shadowRange,near:1,far:2*sourceDistance});
-  sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-.00018;sun.shadow.normalBias=.067;
+  sun.shadow.bias=-.00018;sun.shadow.normalBias=.067;
   const key=new T.DirectionalLight();
   const rim=new T.DirectionalLight();
   scene.background=new T.Color(0x172034);scene.fog=new T.FogExp2(0);
@@ -267,7 +265,7 @@ export function buildArena(T,scene,renderer,skies){
       }`);
   };
   const geo=new T.CircleGeometry(R,144),uv=geo.attributes.uv;
-  const uvScale=2*R/FIELD_SPAN;
+  const uvScale=2*R/originalSpan;
   for(let i=0;i<uv.count;i++)uv.setXY(i,.5+uvScale*(uv.getX(i)-.5),.5+uvScale*(uv.getY(i)-.5));
   const floor=add(geo,floorMaterial);
   floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;
@@ -289,7 +287,7 @@ export function buildArena(T,scene,renderer,skies){
     mesh.frustumCulled=false;mesh.receiveShadow=!luminous;mesh.castShadow=!luminous;scene.add(mesh);dock.push(mesh)
   }
   const dust=new T.BufferGeometry(),pts=new Float32Array(400*3);
-  for(let j=0;j<pts.length;j+=3){pts[j]=Math.random()*FIELD_SPAN-weather;pts[j+1]=Math.random()*21;pts[j+2]=Math.random()*FIELD_SPAN-weather}
+  for(let j=0;j<pts.length;j+=3){pts[j]=Math.random()*originalSpan-weather;pts[j+1]=Math.random()*21;pts[j+2]=Math.random()*originalSpan-weather}
   const a=new T.BufferAttribute(pts,3);dust.setAttribute('position',a);
   // Non-additive weather with bounded pixel size and near-camera fade.
   // A single particle must never grow into a screen-sized luminous quad.
@@ -324,7 +322,17 @@ export function buildArena(T,scene,renderer,skies){
   shelf.rotation.x=-Math.PI/2;shelf.position.y=-.025;
   const cliffs=add(new T.BufferGeometry(),new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false}));
   cliffs.material.onBeforeCompile=clipClose;
+  let activeRadius;
   function style(){
+    activeRadius=DECK_RADIUS;
+    // Reuse the original floor mesh on both maps, but match its surface
+    // texture and sun frustum to the physical extent chosen for the sortie.
+    const shadowRange=activeRadius+3,sourceDistance=activeRadius+48;
+    Object.assign(sun.shadow.camera,{left:-shadowRange,right:shadowRange,top:shadowRange,bottom:-shadowRange,near:1,far:2*sourceDistance});
+    sun.shadow.camera.updateProjectionMatrix();
+    floor.scale.setScalar(activeRadius/R);
+    const tile=(activeRadius/R)*(originalSpan/FIELD_SPAN);
+    surfaceMap.repeat.setScalar(tile);surfaceMap.offset.setScalar((1-tile)*.5);
     const ice=zone===1;
     for(const part of dock)part.visible=!zone&&!isCity;
     shelf.visible=cliffs.visible=!!zone;
@@ -377,15 +385,15 @@ export function buildArena(T,scene,renderer,skies){
     ash.material.uniforms.tint.value.set(mote);
     ash.material.uniforms.diameter.value=rain?12:ice?2.9:2.25;
     ash.material.uniforms.rain.value=rain?1:0;
-    dust.setDrawRange(0,rain?400:zone===6?0:134);
+    dust.setDrawRange(0,metropolis?0:rain?400:zone===6?0:134);
   }
   style();
   return function updateArena(t,dt,camera,current,cast){
     const next=current?.zone??zone;
-    if(current&&(next!==zone||current[0]!==sourceA||current[1]!==sourceB||!!current.city!==isCity)){
+    if(current&&(activeRadius!==DECK_RADIUS||next!==zone||current[0]!==sourceA||current[1]!==sourceB||!!current.city!==isCity)){
       sourceA=current[0];sourceB=current[1];
       panorama(current,panoramaMap.image,scale);panoramaMap.needsUpdate=true;reflectSky();
-      if(next!==zone||isCity!==!!current.city){
+      if(activeRadius!==DECK_RADIUS||next!==zone||isCity!==!!current.city){
         isCity=!!current.city;zone=next;ground(zone,2048*scale,surfaceMap.image);surfaceMap.needsUpdate=true;style();
       }
     }
@@ -395,7 +403,7 @@ export function buildArena(T,scene,renderer,skies){
     const drift=zone===1?2.37:zone===2?1.72:zone===5?5.6:zone===4?5.2:1;
     const vertical=zone===5?-29:zone===1?-drift:zone===4?.46:drift;
     for(let i=0;i<dust.drawRange.count*3;i+=3){
-      pts[i]+=drift*dt*(.91+(i%11)*.11);if(pts[i]>weather)pts[i]-=FIELD_SPAN;
+      pts[i]+=drift*dt*(.91+(i%11)*.11);if(pts[i]>weather)pts[i]-=originalSpan;
       pts[i+1]+=vertical*dt*(.44+(i%13)*.04);
       if(pts[i+1]>21)pts[i+1]=.2;
       if(pts[i+1]<0)pts[i+1]=21;

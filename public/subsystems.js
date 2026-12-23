@@ -5,6 +5,7 @@ import {groundAt,wallReaction} from './cover.js';
 
 const V=(x=0,y=0,z=0)=>new Vector3(x,y,z);
 const systems={
+  head:    {base:8,bone:'neck',label:'머리 센서',effect:'추적 오차 증가',load:.86},
   arm:     {base:0,bone:'elbow',label:'팔',effect:'조준·연사 저하',load:1},
   leg:     {base:2,bone:'knee',label:'다리',effect:'이동 둔화',load:1.04},
   shoulder:{base:4,bone:'arm',label:'어깨 장갑',effect:'추가 피해',load:1.1},
@@ -127,16 +128,21 @@ function penalties(e,part){
 // Return one event per destroyed subsystem, even if a later beam or
 // exploding rocket hits exactly the same point. A lethal hit is owned by
 // the existing wreck simulation and must not throw the same panel twice.
-export function damagePart(e,impact,dir,damage,kind,critical=false,extra=false){
+export function damagePart(e,impact,dir,damage,kind,critical=false,extra=false,selected=null){
   if(!e?.alive||e.drill||e.dummy||e.hp<=0||!(e.max>0)||!(damage>0)||!Number.isFinite(damage)||
       kind==='environment'||!e.mesh?.worldToLocal||!impact?.isVector3||!dir?.isVector3)return null;
-  const {part,side,force}=locate(e.mesh,impact,dir,kind,extra);
+  if(selected?.part==='core')return null;
+  const {part,side,force}=selected||locate(e.mesh,impact,dir,kind,extra);
   const def=systems[part],id=def.base+(side>0?1:0);
-  const p=e.parts??={count:0,armor:1,speed:1,cycle:1,boost:1,aim:1,broken:0,wear:new Float32Array(8)};
+  const p=e.parts??={count:0,armor:1,speed:1,cycle:1,boost:1,aim:1,broken:0,wear:new Float32Array(9)};
   if(p.broken&(1<<id))return null;
   const limit=Math.max(1,e.max*(e.big?.096:.225)*def.load);
   p.wear[id]=Math.min(1,p.wear[id]+damage*force*(critical?1.08:1)/limit);
   if(p.wear[id]<.99999)return null;
+  if(part==='head'){
+    p.broken|=256;p.count++;p.aim*=e.big?.69:.4;
+    return {part,side:0,label:def.label,effect:def.effect,point:impact.clone()}
+  }
   const plate=e.mesh.getObjectByName(def.bone+side+'Plates');
   if(!plate?.geometry||plate.geometry.index)return null;
   const cut=split(plate.geometry,part);
