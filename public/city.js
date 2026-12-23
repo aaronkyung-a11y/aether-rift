@@ -2,6 +2,7 @@
 // participate in collision, even when the chase camera hides a facade.
 import * as T from './three.module.js';
 import {facade,pave} from './city-detail.js';
+import {battery,deckSurface,millFinish,steelUV,streetShadows} from './city-cover.js';
 
 export const blocks=[
   [-14,11,9,10,12.6],[16,11,10,11,17.6],
@@ -14,7 +15,7 @@ export const blocks=[
 ].map(([x,z,w,d,h])=>({x,z,w,d,h}));
 
 const PI=Math.PI,TURN=2*PI,cos=Math.cos,sin=Math.sin;
-const black=0x101925,steel=0x435668,alloy=0x8496a2,white=0xc0c9c9,amber=0xffa23c,
+const black=0x101925,steel=0x435668,alloy=0x8496a2,amber=0xffa23c,
       cyan=0x5cefff,pink=0xff6085,lemon=0xffdc74,glass=0x1b3244;
 const accents=[amber,pink,cyan,amber,lemon,cyan,pink,cyan];
 
@@ -33,6 +34,10 @@ const strokes={
   V:[[0,6,2,0],[2,0,4,6]],X:[[0,6,4,0],[0,0,4,6]],
   '0':[[0,0,0,6],[0,6,4,6],[4,6,4,0],[4,0,0,0],[0,0,4,6]],
   '1':[[2,0,2,6],[2,6,0,4]],'2':[[0,6,4,6],[4,6,4,3],[4,3,0,3],[0,3,0,0],[0,0,4,0]],
+  '3':[[0,0,4,0],[4,0,4,6],[4,6,0,6],[1,3,4,3]],
+  '4':[[0,6,0,3],[0,3,4,3],[3,6,3,0]],
+  '5':[[4,6,0,6],[0,6,0,3],[0,3,4,3],[4,3,4,0],[4,0,0,0]],
+  '6':[[4,6,0,6],[0,6,0,0],[0,0,4,0],[4,0,4,3],[4,3,0,3]],
   '7':[[0,6,4,6],[4,6,1.5,0]]
 };
 
@@ -116,15 +121,15 @@ export function createCity(){
     c.restore();
     // Bake short contact shadows and store lighting on the street. This
     // preserves depth on mobile GPUs when shadow maps are switched off.
-    const mobile=(globalThis.navigator?.maxTouchPoints||0)>0;
+    const mobile=globalThis.matchMedia?.('(pointer:coarse)').matches??((globalThis.navigator?.maxTouchPoints||0)>0);
     for(const [i,b] of blocks.entries()){
       const x=b.x-b.w*.5,z=b.z-b.d*.5;
       if(mobile){
-        const dx=b.h*.68,dz=b.h*1.32;
-        c.fillStyle='#17284136';
-        c.beginPath();c.moveTo(x,z);c.lineTo(x+b.w,z);
-        c.lineTo(x+b.w+dx,z+dz);c.lineTo(x+b.w+dx,z+b.d+dz);
-        c.lineTo(x+dx,z+b.d+dz);c.lineTo(x,z+b.d);c.closePath();c.fill();
+        const dx=-b.h*.61,dz=b.h*1.03;
+        c.fillStyle='#13233b50';
+        c.beginPath();c.moveTo(x,z);c.lineTo(x+b.w,z);c.lineTo(x+b.w,z+b.d);
+        c.lineTo(x+b.w+dx,z+b.d+dz);c.lineTo(x+dx,z+b.d+dz);
+        c.lineTo(x+dx,z+dz);c.closePath();c.fill();
       }
       c.save();
       c.globalCompositeOperation='multiply';
@@ -148,10 +153,12 @@ export function createCity(){
   // Draw the road in the software pass without running the armor-specific
   // cavity detector on its long planar surface. It still writes depth.
   const roadSoftware=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:1});
+  const steelMap=millFinish(T);
   const materials={
     stone:new T.MeshStandardMaterial({vertexColors:true,roughness:.74,metalness:.19}),
     road:new T.MeshStandardMaterial({vertexColors:true,roughness:.62,metalness:.14,map:asphalt()}),
-    lit:new T.MeshBasicMaterial({vertexColors:true,toneMapped:false})
+    lit:new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}),
+    shade:new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.34,depthWrite:false})
   };
   const sky={value:null};
   function reflect(renderer,scene){
@@ -194,6 +201,9 @@ export function createCity(){
         g.setAttribute('roomLocal',new T.Float32BufferAttribute(bin.rooms,3));
       }
       const mat=bounds?facade(materials[kind],fade,sky,!!bin.rooms):materials[kind];
+      if(bounds?.deck&&kind==='stone'){
+        mat.map=steelMap;g.setAttribute('uv',new T.BufferAttribute(steelUV(bin.p),2))
+      }
       const mesh=new T.Mesh(g,mat);mesh.name=name+'-'+kind;
       if(kind==='road'||bin.rooms)mesh.onBeforeRender=reflect;
       mesh.castShadow=kind==='stone';mesh.receiveShadow=kind!=='lit';
@@ -251,7 +261,7 @@ export function createCity(){
   for(let i=-15;i<15;i++)for(let j=-15;j<15;j++){
     const x=i*3+1.5,z=j*3+1.5;if(x*x+z*z>44.3**2)continue;
     const avenue=Math.abs(x)<7||Math.abs(z+4.5)<6.5||Math.abs(Math.abs(x)-22)<3;
-    const col=avenue?pick([0x414855,0x404853,0x424b57,0x3d4651]):pick([0x505967,0x56626c,0x525e6c]);
+    const col=avenue?pick([0x3d4149,0x3c4149,0x3e424a,0x3b4047]):pick([0x454d55,0x474f57,0x454e55]);
     ground.top(x,.009,z,3,3,col,'road');
   }
   function marking(u,v,w,d,c,turn=0){
@@ -300,7 +310,10 @@ export function createCity(){
     const a=TURN*i/46;
     marking(sin(a)*40.6,cos(a)*40.6,4.65,.14,ochre,a);
   }
-  const street=finish('Crossroads').getObjectByName('Crossroads-road');
+  streetShadows(blocks,quad);
+  const roads=finish('Crossroads'),street=roads.getObjectByName('Crossroads-road');
+  const shadows=roads.getObjectByName('Crossroads-shade');
+  shadows.visible=false;
 
   function tree(f,u,v,size){
     const {p,box}=f;
@@ -335,8 +348,8 @@ export function createCity(){
     const {x,z,w,d,h}=b,accent=accents[id%8],base=frame(x,z);
     const trim=pick([0x798797,0x90857b,0x5b6d82,0x758392]);
     start();
-    base.box(0,0,0,w,h,d,0x253244);
-    base.box(0,h-.36,0,w+.27,.36,d+.27,trim,true);
+    base.box(0,0,0,w,h-.071,d,0x253244);
+    base.box(0,h-.36,0,w+.045,.33,d+.045,distant?trim:0x263240,true);
     const levels=Math.max(1,Math.floor((h-(distant?1:3))/2.25));
     const step=(h-(distant?.9:3.51))/levels;
     for(let side=0;side<4;side++){
@@ -380,6 +393,7 @@ export function createCity(){
         const edge=sign*(L*.5-.214);
         box(edge,.18,B+.08,.35,h-.46,.28,trim);
         panel(edge,3.3,B+.236,.087,Math.max(.48,h-4.03),accent);
+        for(let y=2;y<h-.55;y+=2)panel(edge,y-.077,B+.241,.35,.154,0xd7dfd6);
       }
       // Street-front retail glazing, recessed doors and a lit canopy.
       panel(0,.24,B+.04,L-.88,2.43,glass,'stone');
@@ -404,7 +418,7 @@ export function createCity(){
       f.top(0,.185,B+1.29,L-.3,.115,0xc19a62);
       if(heroFace){
         const title=['AXIS','METRO','NOVA','ORBIT','KITE','NEXUS','S7','M2'][id];
-        const signW=L*.81,signH=signW/(title.length*6-2)*6;
+        const signW=Math.min(L*.81,(h-4)*(title.length*6-2)/6),signH=signW/(title.length*6-2)*6;
         const y=Math.max(3.18,h-signH-1.3);
         box(0,y-.27,B+.26,signW+.54,signH+.52,.42,black,true);
         panel(0,y-.21,B+.482,signW+.31,signH+.39,0x172637);
@@ -421,47 +435,19 @@ export function createCity(){
         }
       }
     }
-    // Parapets, lift machinery, rooftop chillers and antenna bands.
-    base.box(0,h,0,w*.5,.87,d*.42,0x3e5265);
-    if(!distant){
-      for(const s of [-1,1]){
-        const u=s*(w*.5-1.37);
-        base.box(u,h+.02,0,1.23,.57,d*.52,alloy);
-        base.top(u,h+.61,0,.99,d*.45,black);
-        for(let j=-4;j<=4;j++)base.top(u,h+.632,j*d*.044,.94,.088,steel);
-      }
-      base.box(0,h+.94,0,w*.49,.14,d*.4,black);
-      for(let j=-3;j<=3;j++)base.top(0,h+1.1,d*.05*j,w*.45,.11,0x576878);
-      for(const k of [-1,1]){
-        base.box(0,h+.01,k*d*.479,w,.27,.2,0x303f4b);
-        base.box(k*w*.479,h+.01,0,.2,.27,d,0x51606b);
-      }
-    }
     const height=rand(1.3,4.4);
-    base.box(-w*.15,h+.84,0,.124,height,.124,steel);
-    base.box(-w*.15,h+.85+height,0,.2,.16,.2,0xff6347,false,'lit');
-    finish((distant?'Skyline ':'Metro ')+id,{x,z,w:w+1.62,d:d+1.62,h:h+1});
+    if(distant){
+      base.box(0,h-.03,0,w*.5,.9,d*.42,0x3e5265);
+      base.box(-w*.15,h+.84,0,.124,height,.124,steel);
+      base.box(-w*.15,h+.85+height,0,.2,.16,.2,0xff6347,false,'lit')
+    }else deckSurface(frame,b,id);
+    finish((distant?'Skyline ':'Metro ')+id,{x,z,w:w+1.62,d:d+1.62,h:distant?h+1:h,deck:!distant});
   }
   for(let i=0;i<8;i++)tower(blocks[i],i);
-  // The short hard-cover pieces are municipal battery modules. Their
-  // negative-space handles and chevrons stay legible when seen edge on.
   for(let i=8;i<blocks.length;i++){
-    const {x,z,w,d,h}=blocks[i],f=frame(x,z);
-    const color=i%2?0xa25d38:0x456574;
     start();
-    f.box(0,0,0,w,h,d,0x263445);
-    f.box(0,h-.23,0,w+.12,.23,d+.12,steel);
-    for(const s of [-1,1]){
-      const {panel,bar,box}=frame(x,z,s<0?PI:0);
-      panel(0,.34,d*.5+.024,w-.37,h-.8,color,'stone');
-      panel(0,.55,d*.5+.063,w-.6,h-.99,0x324655,'stone');
-      for(let j=-2;j<=2;j++)box(j*(w-.5)/4,.03,d*.5+.052,.12,h-.23,.17,alloy);
-      for(let k=0;k<8;k++)bar(-w*.43+k*.25,.67,-w*.43+k*.25+.22,1.06,d*.5+.153,.113,amber);
-      for(let k=0;k<5;k++)panel(w*.27,1.23+k*.13,d*.5+.094,w*.17,.069,black);
-      panel(-w*.36,h-.61,d*.5+.156,.77,.142,cyan);
-      panel(0,.195,d*.5+.069,w-.52,.085,amber);
-    }
-    finish('Battery '+i,blocks[i]);
+    battery(frame,quad,blocks[i],i);
+    finish('Battery '+i,{...blocks[i],deck:true});
   }
   // Sparse towers outside the navigable rim keep the sunset in view.
   for(let i=0;i<18;i++){
@@ -555,6 +541,31 @@ export function createCity(){
     quad(p(a,.79),p(a,1),p(b,1),p(b,.79),0x363e4d,'lit');
   }
   const patch=finish('Contact');patch.visible=false;
+  const patchMesh=patch.children[0],positions=patchMesh.geometry.attributes.position;
+  const shade=new T.BufferAttribute(new Float32Array(positions.count*4),4);
+  for(let i=0;i<positions.count;i++){
+    const r=Math.hypot(positions.getX(i)/1.82,positions.getZ(i)/1.02);
+    shade.setXYZW(i,.002,.006,.014,r>.94?.01:r>.72?.22:r>.4?.47:.76)
+  }
+  patchMesh.geometry.setAttribute('color',shade);
+  patchMesh.material=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false});
+  function fitPatch(shadow,q){
+    const level=q.ground||0;
+    const k=q.scale.x*(1-Math.max(0,q.position.y-level)*.16);
+    shadow.position.copy(q.position).setY(level);
+    shadow.scale.set(k,1,k);
+    if(!level)return;
+    // Seat the ring on the remaining ledge, not in the air beside it.
+    for(const b of blocks){
+      if(b.h!==level||Math.abs(q.position.x-b.x)>b.w*.5||Math.abs(q.position.z-b.z)>b.d*.5)continue;
+      const rx=Math.min(k*1.82,b.w*.5),rz=Math.min(k*1.02,b.d*.5);
+      shadow.scale.set(rx/1.82,1,rz/1.02);
+      shadow.position.x=T.MathUtils.clamp(q.position.x,b.x-b.w*.5+rx,b.x+b.w*.5-rx);
+      shadow.position.z=T.MathUtils.clamp(q.position.z,b.z-b.d*.5+rz,b.z+b.d*.5-rz);
+      return
+    }
+    shadow.visible=false
+  }
 
   const extraPatches=[];
   for(let i=0;i<12;i++){const next=patch.clone();extraPatches.push(next);root.add(next)}
@@ -591,7 +602,16 @@ export function createCity(){
       const m=(lo+hi)*.5;
       if(obscures(b,eye,hero,m))hi=m;else lo=m;
     }
-    const k=(lo-.43)/2.12;
+    let k=(lo-.43)/2.12;
+    if(b.deck){
+      // A wall in front of a mech at its cover stop is not between
+      // the mech and the camera. Keep it solid when leaning around it.
+      for(const axis of ['x','z']){
+        const gap=hero[axis]-b[axis],edge=.5*(axis==='x'?b.w:b.d);
+        const away=Math.sign(gap)*(eye[axis]-hero[axis]);
+        if(Math.abs(gap)>edge)k=Math.max(k,Math.min(1,away/2.5))
+      }
+    }
     return k*k*(3-2*k);
   }
   function update(camera,hero,time=0,cpu=false,units=[],cast=null,opponent=null){
@@ -600,6 +620,12 @@ export function createCity(){
     const dt=reset?0:Math.min(.14,delta);
     previousTime=time;
     for(const b of occluders){
+      // A camera and a pilot above the same walkable plane cannot
+      // cross its solid volume. In this case the sweep margin used for
+      // tall walls would hide the roof right under the pilot's feet.
+      if(b.deck&&eye.y>b.h+.03&&hero.y>=b.h-.001&&(!opponent||opponent.y>=b.h-.001)){
+        b.hold=0;b.hidden=false;b.group.visible=true;b.fade.value=1;continue
+      }
       if(reset){b.hold=0;b.hidden=false}
       // Only consider an opponent that has a clear line to the pilot.
       const pilotClear=clearance(b,eye,hero);
@@ -625,14 +651,12 @@ export function createCity(){
       unit.visible=Math.abs(x)<32&&unit.position.distanceToSquared(eye)>13*13;
     }
     street.material=cpu?roadSoftware:materials.road;
+    shadows.visible=cpu;
     for(const [i,shadow] of extraPatches.entries()){
       if(cast){
         const q=cast[i];
         shadow.visible=!!cpu&&!!q?.visible&&q.position.y-(q.ground||0)<4;
-        if(shadow.visible){
-          shadow.position.copy(q.position).setY(q.ground||0);
-          shadow.scale.setScalar(q.scale.x*(1-shadow.position.distanceTo(q.position)*.16))
-        }
+        if(shadow.visible)fitPatch(shadow,q)
         continue;
       }
       const e=units[i];

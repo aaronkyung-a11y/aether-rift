@@ -1,9 +1,24 @@
+import {arenaLights,makeSunShadows} from './arena-light.js';
 import {ground,formations,shelfColor} from './terrain.js';
 import {panorama,gantries,W,H,Y,F,R} from './arena.js';
 
 const scale=(globalThis.navigator?.maxTouchPoints||0)>1?.5:1;
 const L=2048*scale,SW=W*scale,SH=H*scale;
-let sky,deck,image,rails,rocks,skySource,skyReverse,zone=-1,outer;
+let sky,deck,image,rails,rocks,skySource,skyReverse,zone=-1,outer,city=false,sunShade;
+// Fixed-point transmittance per metre. Blend packed RGB in two operations,
+// once per floor texel or per distant face, never the whole finished frame.
+const mist=new Uint8Array(160);
+let air;
+function atmosphere(zone){
+ const {density,haze}=arenaLights[zone];
+ air=((haze&255)<<16)|(haze&0xff00)|(haze>>16);
+ for(let i=0;i<mist.length;i++)mist[i]=Math.round(256*(1-Math.exp(-(i*i*density*density))))
+}
+function fade(rgb,a){
+ const b=256-a;
+ return 0xff000000|((((rgb&0xff00ff)*b+(air&0xff00ff)*a)>>>8)&0xff00ff)|
+   ((((rgb&0xff00)*b+(air&0xff00)*a)>>>8)&0xff00)
+}
 function pixels(canvas,target){
  const width=canvas.width,height=canvas.height,c=canvas.getContext('2d',{willReadFrequently:true});
  if(!target)return new Uint32Array(c.getImageData(0,0,width,height).data.buffer);
@@ -67,6 +82,7 @@ function drawLandmarks(data,w,h,m,fx,fy){
    if(d+r<5||Math.abs(X*m[0]+Y*m[1]+Z*m[2])>r+(d+r)*halfW/fx||
       Math.abs(X*m[4]+Y*m[5]+Z*m[6])>r+(d+r)*halfH/fy)continue;
    const {vertices:v,indices,colors,screen:p}=item.mesh??=meshFor(item);
+   const haze=mist[Math.min(159,Math.max(0,d|0))];
    for(let j=0;j<v.length;j+=3){
      const x=v[j]-px,y=v[j+1]-py,z=v[j+2]-pz;
      const depth=-(x*m[8]+y*m[9]+z*m[10]);
@@ -86,7 +102,7 @@ function drawLandmarks(data,w,h,m,fx,fy){
      if(yMin>yMax)continue;
      const ux=bx-ax,uy=by-ay,vx=cx-ax,vy=cy-ay,area=ux*vy-uy*vx;
      if(Math.abs(area)<1e-4)continue;
-     const iu=vy/area,iv=-uy/area,start=xMin+.5-ax,ink=colors[face];
+     const iu=vy/area,iv=-uy/area,start=xMin+.5-ax,ink=fade(colors[face],haze);
      for(let y=yMin;y<=yMax;y++){
        const row=y+.5-ay;
        let u=(start*vy-vx*row)/area,v=(ux*row-start*uy)/area;
@@ -99,9 +115,10 @@ function drawLandmarks(data,w,h,m,fx,fy){
    }
  }
 }
-export function paintArena(ctx,camera,T,t=0,skies){
- const next=skies?.zone||0;
- if(!sky||skySource!==skies?.[0]||skyReverse!==skies?.[1]||zone!==next){
+export function paintArena(ctx,camera,T,t=0,skies,cast){
+ const next=skies?.zone||0,isCity=!!skies?.city;
+ if(!sky||skySource!==skies?.[0]||skyReverse!==skies?.[1]||zone!==next||city!==isCity){
+   city=isCity;atmosphere(city?3:next);
    skySource=skies?.[0];skyReverse=skies?.[1];
    const pano=panorama(skies,null,scale);sky=pixels(pano,sky);
    pano.width=pano.height=1;
@@ -132,7 +149,7 @@ export function paintArena(ctx,camera,T,t=0,skies){
    let rx=b*m[4]-m[8]-(w-1)*.5*stepX,rz=b*m[6]-m[10]-(w-1)*.5*stepZ;
    let x0=px+depth*rx,z0=pz+depth*rz;
    const dx=depth*stepX,dz=depth*stepZ;
-   const texel=depth*L*.01/f;
+   const texel=depth*L*.01/f,haze=depth>0?mist[Math.min(159,depth|0)]:0;
    const mip=texel<.75?0:texel<1.65?1:texel<3.5?2:3;
    const n=L>>mip,uv=n/100,map=deck[mip];
    let i=y*w,u=W*.5+Math.atan2(rx,-rz)*F,v=Y-Math.atan2(dY,Math.sqrt(rx*rx+rz*rz))*F;
@@ -143,9 +160,10 @@ export function paintArena(ctx,camera,T,t=0,skies){
      const end=i+Math.min(24,w-x);
      for(;i<end;i++,x0+=dx,z0+=dz,u+=du,v+=dv){
        if(depth>0&&x0*x0+z0*z0<R*R){
-         data[i]=map[(((z0+50)*uv)|0)*n+(((x0+50)*uv)|0)];
+         const tex=map[(((z0+50)*uv)|0)*n+(((x0+50)*uv)|0)];
+         data[i]=haze?fade(tex,haze):tex;
        }else{
-         data[i]=(zone&&depth>0&&x0*x0+z0*z0<92*92)?outer[(x0*x0+z0*z0)|0]:
+         data[i]=(zone&&depth>0&&x0*x0+z0*z0<92*92)?fade(outer[(x0*x0+z0*z0)|0],haze):
            sky[Math.min(SH-1,Math.max(0,v*scale|0))*SW+(((u+W)*scale)&(SW-1))];
        }
      }
@@ -169,14 +187,17 @@ export function paintArena(ctx,camera,T,t=0,skies){
  }
  visible.sort((a,b)=>b.dist-a.dist);
  if(zone){
-   for(const {faces} of visible){
+   for(const {faces,dist} of visible){
+     const haze=mist[Math.min(159,dist|0)];
      for(const [a,b,c,color] of faces){
        const p=project(...a),q=project(...b),r=project(...c);
        if(!p||!q||!r||Math.max(p[2],q[2],r[2])>f/5)continue;
        // The horizontal loops wind clockwise from above. Cull faces
        // turned away from the pilot before submitting canvas triangles.
        if((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])<0)continue;
-       ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.lineTo(r[0],r[1]);ctx.closePath();ctx.fill();
+       const rgb=parseInt(color.slice(1),16);
+       const v=fade(((rgb&255)<<16)|(rgb&0xff00)|(rgb>>16),haze);
+       ctx.fillStyle='rgb('+(v&255)+','+(v>>8&255)+','+(v>>16&255)+')';ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.lineTo(r[0],r[1]);ctx.closePath();ctx.fill();
      }
    }
  }else for(const {x,y,z,U,V,corners,lit,front,top,side} of visible){
@@ -193,8 +214,9 @@ export function paintArena(ctx,camera,T,t=0,skies){
  }
  if(horiz<h){
    const g=ctx.createLinearGradient(0,horiz,0,h);
-   if(zone>=4)g.addColorStop(0,'#7088a000');
-   g.addColorStop(zone>=4?.105:0,['#c7839721','#78b5e131','#e2400029','#678fb535','#fea76432','#87c4d637','#99c9ff0e','#af68ea33'][zone]);g.addColorStop(.27,'#59658904');g.addColorStop(1,zone===2?'#24081332':'#020c2044');
+   // Haze is now a function of scene depth. Keep just the near vignette.
+   g.addColorStop(0,'#59658900');g.addColorStop(.38,'#59658904');
+   g.addColorStop(1,zone===2?'#24081332':'#020c2044');
    ctx.fillStyle=g;ctx.fillRect(0,Math.max(0,horiz),w,h);
  }
  ctx.save();
@@ -214,4 +236,7 @@ export function paintArena(ctx,camera,T,t=0,skies){
     ctx.fillRect(p[0],p[1],size*1.65,size);
  }
  ctx.restore();
+ if(!cast?.length)return null;
+ sunShade??=makeSunShadows(T);
+ return sunShade.draw(cast,city?3:zone)
 }

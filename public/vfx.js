@@ -1,8 +1,9 @@
 // Effects are projected from the same camera as the arena. Only the luminous
 // lens elements are painted in screen space. Particles follow world trajectories.
 import {makeContacts} from './ground-fx.js';
+import {isBlast,makeBlastPass} from './blast-light.js';
 export function makeFX(T,scene) {
-  const contacts=makeContacts(T,scene);
+  const contacts=makeContacts(T,scene),blasts=makeBlastPass(T);
   const events=[], rays=[], plumes=[], blades=[[],[]], textures=new Map(), PI=Math.PI, TAU=PI*2;
   const rand=(a,b)=>a+(b-a)*Math.random(), sat=n=>Math.max(0,Math.min(n,1));
   const ease=n=>1-(1-sat(n))**3;
@@ -77,9 +78,9 @@ export function makeFX(T,scene) {
       list.length=live;
     }
   }
-  function clear() { contacts.clear();events.length=rays.length=plumes.length=blades[0].length=blades[1].length=0; }
+  function clear() { contacts.clear();blasts.clear();events.length=rays.length=plumes.length=blades[0].length=blades[1].length=0; }
 
-  let c,w,h,m,focal,unit,span,gain;
+  let c,w,h,m,focal,unit,span,gain,reduced;
   const sample=()=>({x:0,y:0,z:0,s:1});
   const a=sample(),b=sample(),o=sample();
   function project(x,y,z,q) {
@@ -218,7 +219,9 @@ export function makeFX(T,scene) {
   }
   function spray(e) {
     const origin=e.p,scale=e.scale;
-    for(const p of e.particles){
+    const stride=reduced&&isBlast(e)?2:1;
+    for(let i=0;i<e.particles.length;i+=stride){
+      const p=e.particles[i];
       const t=(e.age-p.delay)/p.life;
       if(t<=0||t>=1)continue;
       const sync=e.kind==='sync', k=sync?(1-t)**2:t*(1.65-.65*t);
@@ -324,7 +327,7 @@ export function makeFX(T,scene) {
     const x=o.x+dx*size,y=o.y+(dy-t*t*1.27)*size;
     const f=(1-t*t)*sat((1-t)*2.83);
     halo(x,y,size*2.34,'#ff6112',.74*f);
-    for(let i=0;i<9;i++){
+    for(let i=0;i<9;i+=reduced?2:1){
       const u=(t-i*.012)*1.12;if(u<0||u>=1)continue;
       const a=seed+i*2.399,offset=(i===0||i===8?0:(.84+.24*Math.sin(i*39))*k)*size;
       const X=x+Math.cos(a)*offset,Y=y+Math.sin(a)*offset*.81-size*u*u*(.71+.33*Math.sin(i));
@@ -356,7 +359,8 @@ export function makeFX(T,scene) {
   }
   function clouds(e) {
     const dust=e.kind==='land', s=e.scale;
-    for(const p of e.clouds){
+    for(let i=0;i<e.clouds.length;i+=reduced?2:1){
+      const p=e.clouds[i];
       const t=(e.age-p.delay)/(dust?.37:1.05);if(t<=0||t>=1)continue;
       const r=ease(t*1.8)*s;
       if(!project(e.p.x+p.x*r,e.p.y+(dust?.15*t:p.y*r+2*t*s),e.p.z+p.z*r,a)||a.z<1)continue;
@@ -378,7 +382,7 @@ export function makeFX(T,scene) {
     const k=e.scale,fade=sat(t*9)*sat((1-t)*3.3),n=e.start;
     if(!fade)return;
     const puff=smoke(false);
-    for(let i=0;i<14;i++){
+    for(let i=0;i<14;i+=reduced?2:1){
       const u=(e.age*.6-i*.127);if(u<0||u>1)continue;
       const phi=i*2.4+n+u*1.7;
       const x=e.p.x+k*(.33*Math.cos(phi)+.66*u*u),z=e.p.z+k*.28*Math.sin(phi);
@@ -388,7 +392,7 @@ export function makeFX(T,scene) {
       c.drawImage(puff,a.x-r,a.y-r,r*2,r*2);
       if(u<.23)halo(a.x,a.y,r*.61,'#e55313',.44*fade*(1-u/.23));
     }
-    for(let i=0;i<15;i++){
+    for(let i=0;i<15;i+=reduced?2:1){
       const u=(e.age*.86+i*.211)%1,phi=i*3.77+n+u;
       const x=e.p.x+k*((.13+u*.77)*Math.cos(phi)+.51*u*u),z=e.p.z+k*.32*Math.sin(phi);
       if(!project(x,e.p.y+u*(1.6+.79*Math.cos(i))*k,z,a)||a.z<1)continue;
@@ -401,7 +405,7 @@ export function makeFX(T,scene) {
   function paint(e){
     const {p,kind,color,scale,age,big}=e;
     if(!project(p.x,p.y,p.z,o))return;
-    gain*=sat((o.z-2)/3.2);
+    if(!isBlast(e))gain*=sat((o.z-2)/3.2);
     if(gain<.025)return;
     const t=age/e.life,f=1-t,s=Math.min(o.s*scale,span*.062),x=o.x,y=o.y;
     if(e.clouds.length)clouds(e);
@@ -421,7 +425,7 @@ export function makeFX(T,scene) {
       case 'ult':core(x,y,s*1.32,color,f**3);break;
       case 'explode':
         concussion(e,s,t,false);fireball(e,0,1);
-        if(big){
+        if(big&&!reduced){
           fireball(e,.152,.77,-1.28,-.45);
           fireball(e,.318,.86,1.32,-.61);
           fireball(e,.498,1.06,-.27,.31);
@@ -430,20 +434,38 @@ export function makeFX(T,scene) {
     }
     spray(e);
   }
-  function draw(ctx,camera,t,software=!scene,soft=false) {
-    if(software)contacts.paint(camera,soft,ctx);
-    if(!events.length&&!rays.length&&!plumes.length&&!blades[0].length&&!blades[1].length)return;
+  function draw(ctx,camera,t,software=!scene,soft=false,cast) {
+    if(!events.length&&!rays.length&&!plumes.length&&!blades[0].length&&!blades[1].length){
+      if(software)contacts.paint(camera,soft,ctx);
+      return
+    }
+    reduced=soft;
     c=ctx;w=c.canvas.width;h=c.canvas.height;span=Math.min(w,h);
     if(!span)return;
     unit=Math.max(.65,Math.min(2,span/700));
     m=camera.matrixWorld.elements;focal=camera.projectionMatrix.elements[5]*h*.5;
     c.save();c.globalCompositeOperation='source-over';c.lineCap='round';c.lineJoin='round';
+    // The film was just cleared. Composite blast fog separately so that
+    // nothing drawn afterwards, including a parry or rocket, is erased.
+    blasts.observer(camera,cast);
+    const active=blasts.collect(events,project,span);
+    for(const e of active)blasts.spill(c,camera,e,span,focal,project,sprite,soft);
+    for(let i=active.length-1;i>=0;i--){
+      gain=active[i].gain*(soft?.74:1);
+      if(gain<=.025)continue;
+      if(active[i].rim)blasts.rimSparks(active[i],project,streak,halo,unit,soft);
+      else paint(active[i])
+    }
+    blasts.reveal(c,cast,project,focal,span);
+    if(software)contacts.paint(camera,soft,ctx);
     gain=1/Math.sqrt(Math.max(1,plumes.length*.073));
     for(const e of plumes)jet(e);
     gain=1/Math.sqrt(Math.max(1,rays.length*.24));
     for(const r of rays)laser(r);
-    const exposure=1/Math.sqrt(Math.max(1,events.length*.29));
-    for(const e of events){gain=exposure;paint(e)}
+    let regular=0;
+    for(const e of events)if(!isBlast(e))regular++;
+    const exposure=1/Math.sqrt(Math.max(1,regular*.29));
+    for(const e of events)if(!isBlast(e)){gain=exposure;paint(e)}
     gain=1;
     for(const path of blades)blade(path);
     c.restore();
@@ -451,14 +473,15 @@ export function makeFX(T,scene) {
   // One moving light for the strongest nearby transient. The winning light
   // fades in world space and cannot add to any simultaneous flashes.
   const energy={crit:2.69,explode:3.22,ult:1.76,hit:.72,blade:1.1,muzzle:1.46,boost:.48};
-  function illuminate(light,camera,soft=false){
+  function illuminate(light,camera,soft=false,cast){
     contacts.paint(camera,soft);
+    blasts.observer(camera,cast);
     let power=0,best=null;
     for(const e of events){
       const span=e.kind==='explode'?.46:e.kind==='ult'?.31:.15;
       if(e.age>=span||!energy[e.kind])continue;
       const strength=energy[e.kind]*Math.min(1.15,e.scale+.35)*(1-e.age/span)**2;
-      const v=strength/(1+.0013*e.p.distanceToSquared(camera.position));
+      const v=strength*blasts.visibility(camera,e.p)/(1+.0013*e.p.distanceToSquared(camera.position));
       if(v>power){power=v;best=e}
     }
     light.intensity=power;
@@ -466,6 +489,6 @@ export function makeFX(T,scene) {
     light.color.set(best.color);light.position.copy(best.p);light.position.y+=.52;
     light.distance=best.kind==='explode'?11:7.5
   }
-  function dispose(){clear();contacts.dispose();textures.clear();puffs.length=embers.length=0}
+  function dispose(){clear();contacts.dispose();blasts.dispose();textures.clear();puffs.length=embers.length=0}
   return {burst,beam,bladeTrail,exhaust,update,draw,clear,illuminate,contact:contacts.contact,dispose};
 }

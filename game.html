@@ -15,7 +15,7 @@
 <button id="shareApp" class="tool" type="button" aria-label="친구에게 공유" title="친구에게 공유"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/></svg><span><span>친구에게 </span>공유</span></button>
 <button id="bayOpen" class="tool" aria-label="3D 격납고" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5m-9 5v10M8 4.8l9 5"/></svg><span>격납고</span></button>
 <button id="mapOpen" class="tool" aria-label="전장 선택" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/></svg><span>전장<span class="mapCurrent"> · <span id="mapChoice">순환 작전</span></span></span></button>
-<button id="help" class="tool" aria-label="조작법 · V31 변경점" aria-haspopup="dialog" title="조작법 · V31 변경점"><svg viewBox="0 0 24 24"><path d="M8 6h8q4 0 5 6l1 5c.6 4-3 4-5 1l-2-2H9l-2 2c-2 3-5.6 3-5-1l1-5q1-6 5-6Z"/><path d="M6 11.4h4m-2-2v4m7-1h.2m2.4-2.3h.2"/></svg><span>조작법</span><b id="releaseTag" aria-hidden="true">V31</b></button>
+<button id="help" class="tool" aria-label="조작법 · V32 변경점" aria-haspopup="dialog" title="조작법 · V32 변경점"><svg viewBox="0 0 24 24"><path d="M8 6h8q4 0 5 6l1 5c.6 4-3 4-5 1l-2-2H9l-2 2c-2 3-5.6 3-5-1l1-5q1-6 5-6Z"/><path d="M6 11.4h4m-2-2v4m7-1h.2m2.4-2.3h.2"/></svg><span>조작법</span><b id="releaseTag" aria-hidden="true">V32</b></button>
 <button id="sound" class="tool" aria-label="소리 끄기" title="소리 끄기"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="soundOn" d="M15.8 8.4q3.4 3.6 0 7.2M18.8 5q6.4 7 0 14"/><path class="soundOff" d="m16 9 6 6m0-6-6 6"/></svg></button>
 <button id="hangarFlip" class="tool" title="화면 180° 돌리기" aria-label="화면 180° 돌리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 0 1 15-6l2 2m-5 0h5V2M21 13a9 9 0 0 1-15 6l-2-2m5 0H4v5"/><rect x="7.5" y="9.5" width="9" height="5" rx=".65"/></svg></button>
 <button id="full" class="tool" aria-label="전체 화면" title="전체 화면"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button></div>
@@ -122,13 +122,15 @@
 <div class="manualMode" role="group" aria-label="조작 기기"><button id="pcMode" aria-pressed="true">PC</button><button id="touchMode" aria-pressed="false">모바일</button></div>
 <button id="closeGuide" aria-label="조작법 닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
 <div class="releaseNote">
-<strong>V31</strong>
-<div class="newDrill"><b>기체 관절과 전투 자세</b>
-<span>검을 쥔 손과 반동을 받는 팔이 달라졌어요. 격납고에서 ‘순간 포착’을 누르고 기체를 돌려 보세요.</span>
-<button type="button" id="poseOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z"/></svg>전투 자세 보기</button>
-<button type="button" id="alertOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 19 18H1Zm0 5v5m0 2v2"/></svg>경보 훈련 시작</button>
+<strong>V32</strong>
+<div class="newDrill"><b>전장 조명과 엄폐 사격</b>
+<span>제9구역에서 레아로 세 발을 맞힌 뒤 반격이 끝날 때까지 숨으세요. 포신이 벽에 걸리면 조준선에 표시됩니다.</span>
+<button type="button" id="coverOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 17 5v5q0 5-7 8-7-3-7-8V5Z M6 10h8M10 6v8"/></svg>엄폐 사격 훈련</button>
 <em id="updateReady" hidden>새 버전이 준비됐습니다. 전투를 마친 뒤 게임 창을 모두 닫고 다시 열면 적용됩니다.</em></div>
 <div class="rangeLinks">
+<button type="button" id="poseOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z"/></svg>전투 자세 보기</button>
+<button type="button" id="alertOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 19 18H1Zm0 5v5m0 2v2"/></svg>경보 훈련 시작</button>
+
 <button type="button" id="rangeOpen"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M11 0v6m0 10v6M0 11h6m10 0h6"/></svg>사격장</button>
 <button type="button" id="soundOpen"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M3 12v-1a8 8 0 0116 0v1M3 11h4v8H5a2 2 0 01-2-2ZM19 11h-4v8h2a2 2 0 002-2Z"/></svg>소리 훈련</button>
 <button type="button" id="openImpact"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z"/></svg>격파 시연</button>
@@ -153,7 +155,7 @@
   <div class="prTabs" role="group" aria-label="훈련 모드">
    <button id="tabGuns" aria-pressed="true">사격장</button>
    <button id="tabEars" aria-pressed="false">소리 훈련</button>
-   <button id="tabAlerts" aria-pressed="false">경보 훈련</button>
+   <button id="tabAlerts" aria-pressed="false">경보 훈련 시작</button>
   </div>
   <button id="practiceAudio">소리 끄기</button>
   <button id="practiceExit" aria-label="훈련 닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
@@ -244,13 +246,17 @@
 <section id="sync" hidden><div class="syncPanel"><small id="linkName"></small><strong id="linkState">장갑 결합 중</strong><div><i id="progress"></i></div></div><button id="skip">건너뛰기</button></section>
 <section id="hud" hidden>
 <div class="hud-top"><div class="mission"><div class="eyebrow"><i></i> <span id="zoneName">노을의 갑판</span></div><strong id="waveTitle">WAVE 01 / 12</strong><span id="objective">적 메카를 섬멸하라</span></div><div class="score"><small>SCORE</small><b id="score">000000</b><small id="time">00:00</small></div><button id="pause" aria-label="일시 정지" class="small-button">Ⅱ</button></div>
+<div id="coverHud" hidden>
+ <div><span id="coverState"></span><b id="coverReadout"></b></div>
+ <div class="coverLine"><i id="coverFill"></i></div>
+</div>
 <div id="bossHud" hidden><div><span id="bossLabel">BOSS // ABYSS TITAN</span><span id="bossHpText">100%</span></div><div class="boss-track"><div id="bossHp"></div></div></div>
 <div class="reticle" id="reticle"><div class="reticle-top"></div><i></i><div class="reticle-bottom"></div><span id="lockStatus">SEARCHING</span></div><div id="floatHud"></div><div id="announcer"></div>
 <div class="radar"><canvas id="radar" width="280" height="280" role="button" tabindex="0" aria-label="레이더에서 표적 선택" title="적을 누르거나 Z / X로 표적 전환"></canvas><small>표적 전환 · Z / X</small></div>
 <div class="hud-bottom"><div class="player-card"><div id="hudPortrait" class="hud-portrait face lyra"></div><div class="vitals"><div class="pilot-line"><b id="hudName">LYRA</b><span id="hpText">1000 / 1000</span></div><div class="meter"><div id="health"></div></div><div class="meter-label">ARMOR INTEGRITY</div><div class="meter energy"><div id="energy"></div></div><div class="meter-label">BOOST ENERGY <span id="energyText">100%</span></div></div></div>
 <div class="weapons"><button class="weapon" id="shootBtn"><kbd>J</kbd><span id="gunName">라이플</span><b id="rifleStatus">READY</b><i id="chainPips" aria-hidden="true" hidden><i></i><i></i><i></i></i></button><button class="weapon" id="missileBtn"><kbd>E</kbd><span>미사일</span><b id="missileStatus">READY</b></button><button class="weapon" id="bladeBtn"><kbd>Q</kbd><span>블레이드</span><b id="bladeStatus">READY</b></button><button class="weapon ultimate" id="ultBtn"><kbd>R</kbd><span>오버드라이브</span><b id="ultStatus">0%</b></button></div></div>
 <div id="touchControls"><div id="joystick"><div id="stick"></div></div><div class="touch-actions"><button id="boostBtn">부스트</button><button id="ascendBtn">상승</button></div></div>
-<div class="desktop-help"><span>WASD 이동　·　SHIFT 부스트　·　SPACE 상승　·　드래그 조준　·　F 락온　·　Z / X 표적 전환　·　J 공격　·　E / Q 특기　·　R 각성</span><span>J 길게  ·  쌍검 연격　　　F  ·  락온 / 전환　　　Esc  ·  일시 정지</span></div>
+<div class="desktop-help"><span>WASD 이동　·　SHIFT 부스트　·　SPACE 상승　·　드래그 조준　·　F 락온　·　Z / X 표적 전환　·　J 공격　·　E / Q 특기　·　R 각성</span><span id="trainingHelp">J 길게  ·  쌍검 연격　　　F  ·  락온 / 전환　　　Esc  ·  일시 정지</span></div>
 </section>
 <div id="threatPanel" hidden>
  <div id="threatNeedle"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 1 24 24 14 19 4 24Z"/></svg></div>

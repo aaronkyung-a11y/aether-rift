@@ -1,18 +1,32 @@
-#guide #alertOpen,#guide #poseOpen{
+#guide #coverOpen{
  display:inline-flex;align-items:center;justify-content:center;gap:.52em;min-height:38px;margin-top:.66em;
  padding:.36em 1.14em;background:linear-gradient(111deg,#ffba6e,#ff813b);color:#221307;font-size:1em;font-weight:850;
  border:1px solid #ffd59c;border-radius:3px
 }
-#alertOpen svg,#poseOpen svg{width:1.24em;height:1.24em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
-#guide #poseOpen:is(:hover,:focus-visible),#guide #alertOpen:is(:hover,:focus-visible){filter:brightness(1.13)}
-#guide #alertOpen.shortcut{outline:2px solid #ffe7c0;outline-offset:2px}
-#guide #rangeOpen{background:#132635;border-color:#6fa0b5;color:#dcf7ff}
-#guide #soundOpen{background:#132635;border-color:#6fa0b5;color:#dcf7ff}
+#guide :is(#alertOpen,#coverOpen,#poseOpen) svg{width:1.24em;height:1.24em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+#guide #coverOpen:is(:hover,:focus-visible),#guide .rangeLinks button:hover{filter:brightness(1.15)}
+#guide :is(#coverOpen,#alertOpen).shortcut{outline:2px solid #ffe7c0;outline-offset:2px}
+#guide :is(#rangeOpen,#soundOpen,#alertOpen,#poseOpen){background:#132635;border-color:#6fa0b5;color:#dcf7ff}
 @media(max-height:490px),(max-width:810px){
- #guide #alertOpen,#guide #poseOpen{min-height:34px;margin-top:5px}
+ #guide #coverOpen{min-height:34px;margin-top:5px}
+ #guide .rangeLinks button:is(#alertOpen,#poseOpen){font-size:12px;min-height:34px;padding:0 9px}
 }
-#guide #alertOpen{background:#132635;border-color:#6fa0b5;color:#dcf7ff}
-#guide .newDrill :is(#poseOpen,#alertOpen){padding-inline:.78em;white-space:nowrap}
+#coverHud{
+ position:absolute;bottom:16%;left:50%;transform:translateX(-50%);--signal:#ffc184;pointer-events:none;
+ background:linear-gradient(110deg,#071322db,#071323f2,#121c2bdb);padding:.64em 1.36em .7em;
+ font-size:clamp(13px,calc(var(--sh)*.022),19px);font-weight:700;font-variant-numeric:tabular-nums;
+ clip-path:polygon(.68em 0,100% 0,calc(100% - .68em) 100%,0 100%);color:white;white-space:nowrap;
+}
+#coverHud>div:first-child{display:flex;justify-content:space-between;gap:1.42em;min-width:13em;align-items:center}
+#coverHud.reply{--signal:#ff8553}
+#coverHud.shield{--signal:#73f4ef}
+#coverState{color:var(--signal)}
+#coverReadout{font-weight:760}
+.coverLine{height:3px;background:#7389a059;margin-top:.47em}
+#coverFill{display:block;height:100%;background:var(--signal);transform-origin:left}
+#game.handheld #coverHud{bottom:6%;font-size:clamp(11px,calc(var(--sh)*.032),16px)}
+#game.handheld.smallField #coverHud{bottom:4%;padding:.45em 1em}
+#game.handheld.smallField #coverHud>div:first-child{min-width:11.8em;gap:.8em}
 #threatPanel{
  --signal:#ffac55;position:absolute;z-index:34;pointer-events:none;left:50%;top:22.8%;transform:translate(-50%,-50%);
  display:flex;align-items:center;justify-content:center;gap:.62em;height:2.55em;padding:0 1.32em .08em;
