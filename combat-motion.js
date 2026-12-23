@@ -1,3 +1,4 @@
+import {driveBreech} from './receiver.js';
 import {sampleGait,carryGait,plantGait} from './gait.js';
 import {sampleLoad,clearance,suspension,motionEvents} from './suspension.js';
 import {Quaternion,Euler,Vector3} from './three.module.js';
@@ -45,6 +46,7 @@ function discharge(u,q,i,force){
  // Fire can occur after the pose pass. Move the actual bore and attached
  // muzzle together now, then reconstruct from rest on the next pass.
  u.hardware[i].translateZ(before-slide.x);
+ q.mounts[i].openAge=0;driveBreech(u,q.mounts[i],i);
 }
 export function podLaunch(unit,side){
  const u=unit.userData;
@@ -326,6 +328,14 @@ function lyra(unit,u,q,s,dt){
  const close=s.cut?.close??(rapid?.186:.288);
  q.unwind=double&&!dash&&clock-dt>=close
    ?(sign<0?-.32:.46)*(1-guard)*ramp(clock,close,close+.025)*(1-ramp(f,.79,.91)):0;
+ // The drive starts in the hips. Load the rear leg, pivot before the
+ // shoulder sweep and decelerate the pelvis ahead of the wrists. The
+ // planted leg solve cancels this extra bearing at the chest so the blade
+ // tips still agree with the collision sweep, even on the linked cut.
+ const coil=ramp(clock,0,at*.42);
+ const unwind=ramp(clock,at*.42,at*1.04);
+ const release=1-ramp(f,.54,1);
+ q.waist=sign*(double?.34:.441)*(coil-1.94*unwind)*release*(1-guard);
  const turn=sign*(double?.64:.85)*(1-2.23*cut)*ready*(double?1-.87*contact:1);
  u.torso.rotation.set(mix(u.torso.rotation.x,-.13+.38*cut,ready)+.13*guard,turn,-sign*(.22-.42*cut)*ready);
  u.neck.rotation.set(-.13*ready,-turn*.69,sign*(.15-.23*cut)*ready);
@@ -542,7 +552,7 @@ export function combatMotion(unit,index,s,dt,previous){
  const blade=index===0&&(s.parry>0||s.ult>0||q.primary<.45||q.counter<.4||s.slash>0);
  const lift=index===3&&q.hold>.08;
  const braceWeight=index===1?q.hold:index===2?q.aim*.64:0;
- const support=g.grounded&&!blade&&!lift&&control===1;
+ const support=g.grounded&&!lift&&(blade||control===1);
  const strength=blade||lift?0:control*(1-.37*braceWeight);
  boostPose(unit,u,q,s,index,dt);
  if(support||r.prepare||r.launch){
@@ -554,8 +564,9 @@ export function combatMotion(unit,index,s,dt,previous){
    const stagger=.17*braceWeight+.158*load;
    const pose=support?1:Math.max(r.launch,r.prepare);
    const stance=r.launch>r.prepare?(g.takeoff||0):g.weight;
-   plantGait(u,g,pose,true,spread,stagger,stance)
- }else plantGait(u,g,control);
+   const waist=index===0?q.waist*(1-.7*stance):0;
+   plantGait(u,g,pose,true,spread,stagger,stance,waist)
+ }else plantGait(u,g,control,false,0,0,g.weight,index===0?q.waist:0);
  track(u,q,s,index,dt);
  // Resolve both rails after suspension and arm travel, so the barrel
  // axes still converge even while the heavy frame is compressing.
@@ -564,6 +575,9 @@ export function combatMotion(unit,index,s,dt,previous){
    // Slide along the solved bore, including when elevated or traversing.
    const travel=q.mounts[i].slide.x;
    if(travel)u.hardware[i].translateZ(-travel);
+   const mount=q.mounts[i];
+   if(mount.openAge<.15)mount.openAge+=dt;
+   driveBreech(u,mount,i);
  }
  recoil(u,q,s.fort>0?.42:s.ult>0?.64:1);
  if(index===0){

@@ -45,8 +45,9 @@ export function makeCasings(T,scene,onClink){
   batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
   const V=(x,y,z)=>new T.Vector3(x,y,z);
   const pool=Array.from({length:capacity},()=>({
-    mesh:new T.Mesh(geometry,material),v:V(),spin:V(),life:0,hit:false
+    mesh:new T.Mesh(geometry,material),v:V(),spin:V(),life:0,hit:false,heat:0
   }));
+  for(const c of pool)c.mesh.userData.caseTint=new T.Color();
   const turn=new T.Quaternion(),axis=V(),lever=V(),floor=V(0,1,0);
   const normal=V(),inherited=V(),contact=V();
   let cursor=0,carry=0,seed=1971;
@@ -67,7 +68,7 @@ export function makeCasings(T,scene,onClink){
     gun.localToWorld(m.position.set(side*.69,-.063,-.28));
     gun.getWorldQuaternion(m.quaternion);
     m.scale.setScalar(1);
-    c.life=soft?.96:1.5;c.hit=false;
+    c.life=soft?.96:1.5;c.hit=false;c.heat=soft?.45:1;
     c.v.set(side*rand(5.2,7.6),0,-rand(1.6,3.6)).applyQuaternion(m.quaternion);
     c.v.y=rand(2.25,3.85);
     c.spin.set(rand(7,13),-side*rand(10,17),side*rand(9,15)).applyQuaternion(m.quaternion);
@@ -132,7 +133,7 @@ export function makeCasings(T,scene,onClink){
       carry-=step;
       for(const c of pool){
         if(c.life<=1e-9)continue;
-        c.life-=step;
+        c.life-=step;c.heat*=.978;
         c.v.y-=31*step;
         c.mesh.position.addScaledVector(c.v,step);
         const rate=c.spin.length();
@@ -152,12 +153,17 @@ export function makeCasings(T,scene,onClink){
       const m=c.mesh;
       m.scale.setScalar(Math.min(1,c.life/.16));
       m.updateMatrixWorld();
+      // Heat belongs to the individual round, including overlapping bursts.
+      // MeshStandardMaterial multiplies the vertex alloy by this instance tint.
+      const temp=c.heat;
+      m.userData.caseTint.setRGB(.89+.69*temp,.87-.30*temp,.81-.62*temp);
+      batch.setColorAt(active.length,m.userData.caseTint);
       batch.setMatrixAt(active.length,m.matrixWorld);
       active.push(m)
     }
     batch.count=active.length;
     if(!active.length){batch.removeFromParent();carry=0;return}
-    batch.instanceMatrix.needsUpdate=true;
+    batch.instanceMatrix.needsUpdate=batch.instanceColor.needsUpdate=true;
     if(!batch.parent)scene.add(batch)
   }
   function clear(){

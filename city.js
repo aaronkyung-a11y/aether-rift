@@ -649,6 +649,7 @@ export function createCity(){
     const dt=reset?0:Math.min(.14,delta);
     previousTime=time;
     for(const b of occluders){
+      if(b.group.userData.breached){b.fade.value=1;continue}
       // A camera and a pilot above the same walkable plane cannot
       // cross its solid volume. In this case the sweep margin used for
       // tall walls would hide the roof right under the pilot's feet.

@@ -15,7 +15,7 @@
 <button id="shareApp" class="tool" type="button" aria-label="친구에게 공유" title="친구에게 공유"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/></svg><span><span>친구에게 </span>공유</span></button>
 <button id="bayOpen" class="tool" aria-label="3D 격납고" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5m-9 5v10M8 4.8l9 5"/></svg><span>격납고</span></button>
 <button id="mapOpen" class="tool" aria-label="전장 선택" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/></svg><span>전장<span class="mapCurrent"> · <span id="mapChoice">순환 작전</span></span></span></button>
-<button id="help" class="tool" aria-label="조작법 · V41 변경점" aria-haspopup="dialog" title="조작법 · V41 변경점"><svg viewBox="0 0 24 24"><path d="M8 6h8q4 0 5 6l1 5c.6 4-3 4-5 1l-2-2H9l-2 2c-2 3-5.6 3-5-1l1-5q1-6 5-6Z"/><path d="M6 11.4h4m-2-2v4m7-1h.2m2.4-2.3h.2"/></svg><span>조작법</span><b id="releaseTag" aria-hidden="true">V41</b></button>
+<button id="help" class="tool" aria-label="조작법 · V45 변경점" aria-haspopup="dialog" title="조작법 · V45 변경점"><svg viewBox="0 0 24 24"><path d="M8 6h8q4 0 5 6l1 5c.6 4-3 4-5 1l-2-2H9l-2 2c-2 3-5.6 3-5-1l1-5q1-6 5-6Z"/><path d="M6 11.4h4m-2-2v4m7-1h.2m2.4-2.3h.2"/></svg><span>조작법</span><b id="releaseTag" aria-hidden="true">V45</b></button>
 <button id="sound" class="tool" aria-label="소리 끄기" title="소리 끄기"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="soundOn" d="M15.8 8.4q3.4 3.6 0 7.2M18.8 5q6.4 7 0 14"/><path class="soundOff" d="m16 9 6 6m0-6-6 6"/></svg></button>
 <button id="hangarFlip" class="tool" title="화면 180° 돌리기" aria-label="화면 180° 돌리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 0 1 15-6l2 2m-5 0h5V2M21 13a9 9 0 0 1-15 6l-2-2m5 0H4v5"/><rect x="7.5" y="9.5" width="9" height="5" rx=".65"/></svg></button>
 <button id="full" class="tool" aria-label="전체 화면" title="전체 화면"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button></div>
@@ -169,9 +169,10 @@
 <div class="manualMode" role="group" aria-label="조작 기기"><button id="pcMode" aria-pressed="true">PC</button><button id="touchMode" aria-pressed="false">모바일</button></div>
 <button id="closeGuide" aria-label="조작법 닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
 <div class="releaseNote">
-<strong>V41</strong>
-<div class="newDrill"><b>저장 기록 보호 · 오프라인 출격</b>
-<span>기록 저장에 실패하면 다시 시도합니다. 오프라인에서도 싱글 전투와 훈련을 즐길 수 있습니다.</span>
+<strong>V45</strong>
+<div class="newDrill"><b>부위 파손 · 제9구역 건물 붕괴</b>
+<span>팔을 파괴하면 적의 조준이 느려집니다. 강한 일격으로 적을 건물에 날려 길을 여세요.</span>
+<button type="button" id="breachOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z"/></svg>도심 격파 시연</button>
 <button type="button" id="districtOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5 10 9 18 5M2 10 10 14 18 10"/></svg>제9구역 출격</button>
 <button type="button" id="coverOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 17 5v5q0 5-7 8-7-3-7-8V5Z M6 10h8M10 6v8"/></svg>엄폐 사격 훈련</button>
 </div>
@@ -285,7 +286,7 @@
 </section>
 <section id="impactView" aria-label="방향별 격파 시연" hidden>
  <header>
-  <div class="rangeTitle"><small>STRIKER　/　IMPACT</small><h2 id="impactPhase">조준</h2></div>
+  <div class="rangeTitle"><small id="impactTitle">STRIKER　/　IMPACT</small><h2 id="impactPhase">조준</h2></div>
   <button id="impactSpeed" aria-label="0.5배속으로 보기">1×</button>
   <button id="impactPause">일시 정지</button>
   <button id="impactExit" aria-label="격파 시연 닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>

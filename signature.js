@@ -346,5 +346,5 @@ export function makeSignatures(T) {
   }
   ctx.restore()
  }
- return {emit,update,draw,clear,tracer:shots.tracer,salvo:shots.salvo,drawShots:shots.draw,placeRockets:shots.place}
+ return {emit,update,draw,clear,armor:shots.armor,tracer:shots.tracer,salvo:shots.salvo,drawShots:shots.draw,placeRockets:shots.place}
 }

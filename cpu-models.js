@@ -367,7 +367,7 @@ function renderPart(s,camera,T,obj,material,first=0,last=Infinity){
     Math.max(0,Math.min(.21,(dist-12)*.0034)),clean=1-fog;
   const {key,sky,ground,air,skyPower,groundPower,ambient}=s.light;
   const charge=material.userData.armorCharge?.value??1;
-  const base=material.color,em=material.emissive,power=material.emissiveIntensity||0;
+  const base=obj.userData.caseTint||material.color,em=material.emissive,power=material.emissiveIntensity||0;
   const er=em?em.r*power:0,eg=em?em.g*power:0,eb=em?em.b*power:0;
   const paint=geo.attributes.paintUV?.array,source=paint&&material.fieldPortrait?dataFor(material.fieldPortrait):null;
   const hasVertex=!!material.vertexColors,plain=material.isMeshBasicMaterial;
