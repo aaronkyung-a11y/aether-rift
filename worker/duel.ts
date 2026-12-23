@@ -1,4 +1,5 @@
 import { duelArmour as armour } from '../public/duel-rules.js';
+import { IDLE_MS, STALE_MS } from '../public/duel-window.js';
 import { FIELD_RADIUS, inField } from '../public/field.js';
 /** Short-lived two-player rooms. Clients simulate movement and hit detection.
  * D1 arbitrates squad membership, the battle clock, damage budgets and results.
@@ -9,7 +10,6 @@ const WAIT = 600_000;
 const LOBBY_IDLE = 45_000;
 const START = 4_000;
 const MATCH = 300_000;
-const IDLE = 15_000;
 const BURST = 4_000;
 const PER_MS = 2;
 const MAX_BODY = 18_000;
@@ -98,7 +98,7 @@ function view(row: Room, slot: Seat, now: number, token?: string) {
   } else {
     // Choose whichever deadline was reached first, even when both peers
     // reconnect long after the match. A stale peer cannot revive a room.
-    const lossAt = Math.min(seen0, seen1) + IDLE;
+    const lossAt = Math.min(seen0, seen1) + IDLE_MS;
     if (now >= lossAt && lossAt < expiresAt) {
       winner = seen0 === seen1 ? 2 : seen0 < seen1 ? 1 : 0;
       reason = "timeout";
@@ -107,9 +107,16 @@ function view(row: Room, slot: Seat, now: number, token?: string) {
       reason = "expired";
     }
   }
+  const peerSeen = slot === 0 ? seen1 : seen0;
+  const peerIdle = startAt == null || peerSeen == null ? 0 : Math.max(0, now - Math.max(startAt, peerSeen));
+  // A suspended player may have no pose yet. Keep the private marker out
+  // of the public movement protocol, including during the countdown.
+  const pose = row.pose ? JSON.parse(row.pose) : null;
+  const peerAway = pose?._away === 1;
+  if (peerAway) delete pose._away;
   return Response.json({
     code, map, now, startAt, slot, token, pilots: [pilot0, pilot1], hp,
-    pose: row.pose ? JSON.parse(row.pose) : null, signal: row.signal ?? undefined, winner, reason,
+    peerIdle, peerAway, pose: pose?.n != null ? pose : null, signal: row.signal ?? undefined, winner, reason,
   }, { headers });
 }
 
@@ -148,7 +155,7 @@ async function join(db: D1Database, code: string, pilot: number, now: number) {
 // Keeping both pilots in the same row serializes simultaneous lethal hits.
 const active = `code=?1 AND expiresAt>?2 AND leftBy IS NULL AND hp0>0
   AND ((startAt IS NULL AND seen0>?2-${LOBBY_IDLE})
-    OR (startAt IS NOT NULL AND hp1>0 AND min(seen0,seen1)>?2-${IDLE}))`;
+    OR (startAt IS NOT NULL AND hp1>0 AND min(seen0,seen1)>?2-${IDLE_MS}))`;
 
 async function update(db: D1Database, room: string, token: string, data: Record<string, unknown>, now: number) {
   const slot: Seat = token[0] === "1" ? 1 : 0;
@@ -161,9 +168,9 @@ async function update(db: D1Database, room: string, token: string, data: Record<
     row = await db.prepare(`UPDATE duels SET leftBy=${slot},signal0=NULL,signal1=NULL
       WHERE ${where} RETURNING ${cols}`).bind(room, now, auth).first<Room>();
   } else {
-    const { seq, pose, damage = 0, signal } = data;
+    const { seq, pose, damage = 0, signal, away = false } = data;
     if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1 ||
-        (pose != null && !validPose(pose)) ||
+        typeof away !== "boolean" || (pose != null && !validPose(pose)) ||
         typeof damage !== "number" || !Number.isFinite(damage) || damage < 0 ||
         (signal != null && (typeof signal !== "string" || signal.length > 10_000))) return reject("invalid");
 
@@ -171,13 +178,27 @@ async function update(db: D1Database, room: string, token: string, data: Record<
     // state below. Credit is based on elapsed server time, not packet count.
     const credit = `min(${BURST},bank${slot}+${PER_MS}*max(0,?2-max(startAt,seen${slot})))`;
     const debit = `min(?6,${credit})`;
-    row = await db.prepare(`UPDATE duels SET seq${slot}=?4,pose${slot}=coalesce(?5,pose${slot}),
-      seen${slot}=max(seen${slot},?2),signal${slot}=coalesce(?7,signal${slot}),
-      bank${slot}=CASE WHEN startAt<=?2 THEN ${credit}-${debit} ELSE bank${slot} END,
-      hp${other}=CASE WHEN startAt<=?2 THEN max(0,hp${other}-${debit}) ELSE hp${other} END
+    // SQLite evaluates every SET expression on the original row. A stale
+    // or suspended pilot's first packet restores contact but cannot replay
+    // accumulated hits. This gate applies to both seats in the same write.
+    const suspended = (seat: number) => `json_extract(pose${seat},'$._away') IS NOT NULL`;
+    const live = `startAt<=?2 AND max(startAt,min(seen0,seen1))>=?2-${STALE_MS}
+      AND ?8=0 AND NOT (${suspended(0)} OR ${suspended(1)})`;
+    // Mark the last pose without a migration. Repeated background pings
+    // cannot keep a suspended pilot in the match past the idle deadline.
+    row = await db.prepare(`UPDATE duels SET seq${slot}=?4,
+      pose${slot}=CASE
+        WHEN ?8=1 THEN json_set(coalesce(?5,pose${slot},'{}'),'$._away',1)
+        WHEN ?5 IS NOT NULL THEN ?5
+        WHEN ${suspended(slot)} THEN json_remove(pose${slot},'$._away')
+        ELSE pose${slot} END,
+      seen${slot}=CASE WHEN ?8=1 AND ${suspended(slot)} THEN seen${slot} ELSE max(seen${slot},?2) END,
+      signal${slot}=coalesce(?7,signal${slot}),
+      bank${slot}=CASE WHEN ${live} THEN ${credit}-${debit} ELSE bank${slot} END,
+      hp${other}=CASE WHEN ${live} THEN max(0,hp${other}-${debit}) ELSE hp${other} END
       WHERE ${where} AND seq${slot}<?4 RETURNING ${cols}`)
       .bind(room, now, auth, seq, pose == null ? null : JSON.stringify(pose),
-            Math.min(BURST, Math.floor(damage)), signal ?? null).first<Room>();
+            Math.min(BURST, Math.floor(damage)), signal ?? null, away ? 1 : 0).first<Room>();
   }
   row ??= await db.prepare(`SELECT ${cols} FROM duels WHERE code=? AND auth${slot}=?`)
     .bind(room, auth).first<Room>();

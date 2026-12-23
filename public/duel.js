@@ -1,3 +1,4 @@
+import {transport} from './duel-transport.js';
 import {peer} from './peer.js';
 import {duelSpec,duelArmour,launchClock,inviteLink,inviteCode} from './duel-rules.js';
 const $=id=>document.getElementById(id);
@@ -16,7 +17,7 @@ async function post(data,timeout=6000){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
  try{
    const res=await fetch(endpoint,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},
-     body:JSON.stringify(data),signal:controller.signal});
+     body:JSON.stringify(data),keepalive:data.away===true,signal:controller.signal});
    const info=await res.json();
    if(!res.ok||info.error)throw Error(info.error||'network');
    return info;
@@ -126,7 +127,16 @@ export function lobby({pilots,select,preload,enterField,exitField}){
      focusable[(i+(ev.shiftKey?-1:1)+focusable.length)%focusable.length]?.focus();
    }
  },true);
- window.addEventListener('pagehide',()=>{if(!panel.hidden)cancel();else current?.disconnect()});
+ const visibility=()=>document.hidden?current?.sleep():current?.wake();
+ document.addEventListener('visibilitychange',visibility);
+ window.addEventListener('pageshow',visibility);
+ window.addEventListener('online',visibility);
+ window.addEventListener('offline',()=>current?.offline());
+ window.addEventListener('pagehide',ev=>{
+   if(ev.persisted)current?.sleep();
+   else if(!panel.hidden)cancel();
+   else current?.stop(true)
+ });
  $('duelHost').onclick=()=>connect('create');
  $('duelForm').onsubmit=e=>{e.preventDefault();connect('join')};
  async function connect(action){
@@ -153,22 +163,20 @@ export function lobby({pilots,select,preload,enterField,exitField}){
  }
  function channel(info,game){
    const {slot,code,token}=info,auth={code,token},other=1-slot;
-   let running=false,stopped=false,rival=null,seq=0,pose=null,damage=0,pending=null,lastPose=null;
-   let next,launchAt,countdown,packetTime=performance.now(),sentSignal=null,gotSignal=false;
-   const link=peer(slot,applyPose),clock=launchClock();
-   function applyPose(p){
-     if(stopped||!p||!Number.isFinite(p.n)||(lastPose&&lastPose.n>=p.n))return;
-     lastPose=p;if(running)game.receiveDuel(p);
-   }
+   let running=false,stopped=false,rival=null,lastPose=null,launchAt,countdown;
+   const clock=launchClock(),link=peer(slot,p=>line.accept(p));
+   const line=transport({auth,link,send:post,packet,warning:message,
+     receive(p){lastPose=p;if(running)game.receiveDuel(p)},
+     interrupt(){if(running)game.interruptDuel()},
+     failed(reason){
+       stop();
+       if(running)game.healthDuel(1,1,'unknown','network');else setup(reason)
+     }
+   });
    function stop(notify=false){
      if(stopped)return;
-     stopped=true;clearTimeout(next);clearTimeout(launchAt);clearInterval(countdown);link.close();current=null;
+     stopped=true;clearTimeout(launchAt);clearInterval(countdown);line.stop();current=null;
      if(notify)withdraw(auth);
-   }
-   function disconnect(){
-     stop(true);
-     if(running)game.healthDuel(1,1,'loss','network');
-     else setup('network');
    }
    function start(){
      if(stopped)return;
@@ -176,29 +184,28 @@ export function lobby({pilots,select,preload,enterField,exitField}){
      document.activeElement?.blur?.();
      enterField();
      try{
-       running=true;
+       running=true;line.begin();
        game.start(roster[pilot],pilot,1,info.map,{
          slot,rival:roster[rival],started:clock.started,waitForRival:true,
-         snapshot(value){if(!stopped){pose=value;link.send(value)}},
-         hit(amount){if(!stopped&&Number.isFinite(amount))damage+=Math.max(0,Math.round(amount))},
+         snapshot:line.snapshot,hit:line.hit,connection:line.connection,
          leave:()=>stop(true)
        });
        if(lastPose)game.receiveDuel(lastPose);
+       if(document.hidden)line.sleep();
      }catch(e){
        console.error(e);stop(true);exitField();menu.hidden=false;menu.inert=true;
        panel.hidden=false;setup('engine');
      }
    }
-   function update(data,before){
+   function packet(data,before,packetTime){
      if(stopped)return;
-     packetTime=performance.now();message();
+     message();
      if(data.winner!=null){
        stop();
        if(!running){setup(data.reason==='left'?'left':'expired');return}
        const result=data.winner===2?'draw':data.winner===slot?'win':'loss';
        game.healthDuel(data.hp[slot],data.hp[other],result,data.reason);return;
      }
-     if(data.signal&&!gotSignal){gotSignal=true;link.accept(data.signal)}
      if(data.startAt&&!running&&clock.sample(data.startAt,data.now,before,packetTime)){
        if(rival===null){
          rival=data.pilots[other];card(1,rival);copy.hidden=invite.hidden=shareText.hidden=true;
@@ -209,38 +216,9 @@ export function lobby({pilots,select,preload,enterField,exitField}){
        clearTimeout(launchAt);
        launchAt=setTimeout(start,Math.max(0,clock.started-performance.now()))
      }
-     applyPose(data.pose);
      if(running)game.healthDuel(data.hp[slot],data.hp[other]);
-     next=setTimeout(sync,rival===null?950:running?Math.max(15,157-(packetTime-before)):330);
    }
-   async function sync(){
-     if(stopped)return;
-     if(!pending){
-       const signal=link.signal;
-       pending={action:'sync',...auth,seq:++seq,pose,damage,wantSignal:!gotSignal};
-       if(signal&&signal!==sentSignal)pending.signal=signal;
-       damage=0;
-     }
-     const before=performance.now();
-     try{
-       const data=await post(pending,3200);
-       if(stopped)return;
-       if(pending.signal)sentSignal=pending.signal;
-       pending=null;update(data,before);
-     }catch(e){
-       if(stopped)return;
-       const stale=performance.now()-packetTime;
-       if(stale>12500||['denied','missing','invalid','expired'].includes(e.message)){
-         stop(true);
-         if(running)game.healthDuel(1,1,'loss','network');else setup(e.message);
-         return;
-       }
-       if(!running)message(e.message);
-       // Retry exactly the same sequence number to prevent duplicate damage.
-       next=setTimeout(sync,480);
-     }
-   }
-   return {auth,stop,update,disconnect};
+   return {auth,stop,update:line.update,sleep:line.sleep,wake:line.wake,offline:line.offline};
  }
  return {open(id,region){
    pilot=id;map=region>=0?region:3;

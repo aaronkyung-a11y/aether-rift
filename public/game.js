@@ -1,3 +1,4 @@
+import {stickVector,touchSensitivity} from './touch-controls.js';
 import {newMission,bindTarget,missionStatus,advanceMission,saveMission,starGoal,missionBest} from './missions.js';
 import {drawBeacons} from './beacons.js';
 import {duelSpec,duelPower} from './duel-rules.js';
@@ -26,7 +27,7 @@ import {coordinatePatrol} from './tactics.js';
 import {TIMED,LIMIT,entryPoint,saveRun} from './sprint.js';
 import {zoneNames,zoneColors,makeOperation} from './operations.js';
 import {SIGNATURE,bossPattern,drawPattern,patternContact,burstPattern} from './boss-patterns.js';
-import {makeDuel,snapshot,acceptPose,stepRival,armorFactor} from './duel-motion.js';
+import {makeDuel,snapshot,acceptPose,stepRival,armorFactor,resetRival} from './duel-motion.js';
 import {makeShards} from './critical-debris.js';
 import {critMultiplier,createImpact,drawImpact} from './critical.js';
 import {beginCut,sweep} from './blades.js';
@@ -275,7 +276,7 @@ function resize(){
   plane.width=Math.round(w*u);plane.height=Math.round(h*u);plane.style.width=w+'px';plane.style.height=h+'px';
  }
 }
-const keys=new Set(),touch={x:0,y:0},pressEvents=new Map(),down=k=>keys.has(k),camForward=()=>V(sin(yaw),0,-cos(yaw)),camRight=()=>V(cos(yaw),0,sin(yaw));
+const keys=new Set(),keyboard=new Set(),touch={x:0,y:0},pressEvents=new Map(),down=k=>keys.has(k),camForward=()=>V(sin(yaw),0,-cos(yaw)),camRight=()=>V(cos(yaw),0,sin(yaw));
 let duel=null;
 let mode='menu',pilot,index,hero,body,hostiles=[],missiles=[],danger=[],labels=[],target,s,progress,stage=0,clock=0,lastTick=0,scheduled=false,shake=0,freeze=0,flash=0,yaw=0,waitWave=0,hintTime=0,phase=0,boss,finishTime=0,boosting=false,pilotModels=[];
 const here=()=>hero.position,playerCenter=()=>addY(here(),3.99);
@@ -289,7 +290,7 @@ function center(e){
 function cancelCharge(){
  if(index===1&&s?.charge){s.charge=0;audio.stop('charge')}
 }
-function clearInput(){scope.reset();if(s)s.buffer=0;cancelCharge();drag=triggerDrag=null;aimGrace=0;releaseHold=refineAim=false;keys.clear();pressEvents.clear();touch.x=touch.y=0;$('stick').style.transform='translate(-50%,-50%)';document.querySelectorAll('.down').forEach(b=>b.classList.remove('down'));joystickId=null}
+function clearInput(){scope.reset();if(s)s.buffer=0;cancelCharge();drag=triggerDrag=null;aimGrace=0;releaseHold=refineAim=false;keys.clear();keyboard.clear();pressEvents.clear();resetStick();document.querySelectorAll('.down').forEach(b=>b.classList.remove('down'))}
 function clean(){
  caution.clear();
  wrecks.clear();shards.clear();casings.clear();
@@ -416,6 +417,20 @@ function spawnRival(){
 }
 export function receiveDuel(p){
  if(duel&&mode==='fight')acceptPose(duel,p);
+}
+// Keep the room, health and cooldowns. Drop commands, projectiles and
+// forces that belonged to the old sample timeline.
+export function interruptDuel(){
+ if(!duel||mode!=='fight')return;
+ resetRival(duel);clearInput();duel.blocked=true;
+ missiles=[];danger=[];shocks=[];target=null;sig.clear();fx.clear();caution.clear();
+ boosting=false;audio.thrust?.(false);
+ s.reflect=[];s.bearings=[];s.cut=s.slashGoal=s.bladeTarget=null;
+ s.firing=s.dashing=s.pursuitQueued=false;
+ for(const k of ['well','slash','swing','chain','ult','inv','parry','fort','thrust','boostKick','charge','side','evade','pursuit','strafe'])s[k]=0;
+ s.v.set(0,0,0);s.kick.set(0,0,0);
+ $('cutin').classList.remove('run');$('announcer').classList.remove('show');
+ $('damage').style.opacity=0
 }
 export function healthDuel(myHpRatio,otherHpRatio,outcome,reason){
  if(!duel||mode!=='fight'||![myHpRatio,otherHpRatio].every(Number.isFinite))return;
@@ -1013,7 +1028,9 @@ function incomingVector(travel,fallback){
  if(travel?.lengthSq?.()>1e-7)return travel.clone().normalize();
  return fallback.lengthSq()>1e-7?fallback.normalize():V(0,0,-1)
 }
-function awaitingPose(){return duel?.link.waitForRival&&!duel.input}
+function awaitingPose(){
+ return !!duel&&(duel.link.waitForRival&&!duel.input||duel.recovering||duel.link.connection?.().blocked)
+}
 function hurt(e,n,extra=false,kind='normal',contact=null,travel=null){
  if(!e?.alive)return;
  if(e.dummy){
@@ -1892,7 +1909,18 @@ function specialFrame(dt){
  }
  track(dt)
 }
+function sharePose(dt){
+ duel.elapsed+=dt;
+ if(duel.elapsed>=1/15){duel.elapsed%=1/15;snapshot(duel,hero,s,target)}
+}
 function fight(dt){
+ if(duel?.link.connection){
+   if(awaitingPose()){
+     // Keep sending neutral poses so two waiting pilots can find each other.
+     duel.blocked=true;sharePose(dt);return
+   }
+   if(duel.blocked){clearInput();duel.blocked=false}
+ }
  clock+=dt;aimGrace=Math.max(0,aimGrace-dt);mapRules(dt);if(mode!=='fight')return;
  const elapsed=index===2&&heldFire()&&s.gcd>0&&s.gcd<=dt&&!s.hot?dt-s.gcd:0;
  for(const k of ['inv','gcd','blade','pursuit','missile','lock','dmg','environmentHit','buffer','finishFlash','perfect','ult','friction','parry','fort','swing','chainTime','hitWindow','evade','side','hot','dodge'])s[k]=Math.max(0,s[k]-dt);
@@ -1912,8 +1940,7 @@ function fight(dt){
    if(s.parry>0||s.inv>0)take(0,null,duel.unit);
   });
   if(duel.input)groundContact(duel.unit.mesh,duel.id);
-  duel.elapsed+=dt;
-  if(duel.elapsed>=1/15){duel.elapsed%=1/15;snapshot(duel,hero,s,target)}
+  sharePose(dt)
  }else {
   if(trip===COVER)coverFrame(dt);else if(trip===TRAINING)train(dt);else stepEnemies(dt);
   if(mode!=='fight')return;
@@ -1956,7 +1983,17 @@ function status(id,btn,val,total,text){
  const b=$(btn);$(id).textContent=val>0?val.toFixed(1)+'s':text;b.classList.toggle('cooling',val>0);b.style.setProperty('--charge',Math.max(0,(1-val/total)*100)+'%')
 }
 function hud(aligned=laserPreview()){
- $('score').textContent=String(s.score).padStart(6,'0');
+ const net=duel?.link.connection?.(),notice=$('duelNet');
+ $('scoreLabel').textContent=net?'서버 RTT':'SCORE';
+ $('score').textContent=net?(net.kind==='lost'||net.rtt==null?'—':net.rtt)+' ms':String(s.score).padStart(6,'0');
+ $('score').classList.toggle('lag',!!net&&(net.blocked||net.kind==='slow'));
+ const label=net&&({waiting:'상대 연결 중',lost:'내 연결 복구 중',rival:'상대 복귀 대기',resumed:'연결 복구 · 교전 재개'})[net.kind];
+ notice.hidden=!label;
+ if(label){
+   const msg=label+(net.kind==='lost'||net.kind==='rival'?(net.remaining?'  ·  약 '+net.remaining+'초':'  ·  결과 확인 중'):'');
+   if(notice.textContent!==msg)notice.textContent=msg;
+   notice.classList.toggle('restored',!net.blocked);
+ }
  $('time').classList.toggle('urgent',s.job?s.job.remaining<=10:trip===TIMED&&s.remaining<=10);
  $('time').textContent=timeLabel(s.job?Math.ceil(s.job.remaining):trip===TIMED?Math.ceil(s.remaining):duel?Math.ceil(Math.max(0,300-(performance.now()-duel.started)/1000)):clock);
  if(s.job)$('objective').textContent=boss?.attack===SIGNATURE&&boss.tele>0&&boss.pattern?boss.pattern.name:missionStatus(s.job);
@@ -2351,7 +2388,7 @@ function finish(win){
  s.final={pos:camera.position.clone(),rot:camera.quaternion.clone(),fov:camera.fov,
   duration:finishTime,focus:(win?s.bossDeath||here():here()).clone()};
  target=null;boosting=false;danger=[];missiles=[];s.cut=null;s.ult=0;
- $('damage').style.opacity=0;clearInput();$('hud').hidden=true;audio.mode('end');audio.sfx(duel?.outcome==='draw'?'ui':win?'win':'lose');$('cutin').classList.remove('run')
+ $('damage').style.opacity=0;clearInput();$('hud').hidden=true;audio.mode('end');audio.sfx(['draw','unknown'].includes(duel?.outcome)?'ui':win?'win':'lose');$('cutin').classList.remove('run')
 }
 function endCamera(){
  // Move from the last sightline into a single low arc on the open side of
@@ -2386,8 +2423,8 @@ function endCamera(){
 function result(){
  mode='result';$('overlay').hidden=false;$('resume').hidden=true;$('resultTitle').textContent=s.won?'작전 성공':'기체 대파';
  if(duel){
-   const why={ko:s.won?'상대 기체 격파':'기체 대파',left:'상대 퇴장',timeout:s.won?'상대 연결 끊김':'연결 끊김',expired:'제한 시간 종료',network:'연결 종료'};
-   $('resultTitle').textContent={win:'승리',loss:'패배',draw:'무승부'}[duel.outcome];
+   const why={ko:s.won?'상대 기체 격파':'기체 대파',left:'상대 퇴장',timeout:s.won?'상대 연결 끊김':'연결 끊김',expired:'제한 시간 종료',network:'연결이 끊겨 서버 결과를 확인할 수 없습니다.'};
+   $('resultTitle').textContent={win:'승리',loss:'패배',draw:'무승부',unknown:'결과 미확인'}[duel.outcome];
    $('resultEyebrow').textContent='DUEL  /  '+duel.outcome.toUpperCase();
    $('resultDesc').textContent=pilot.name+'  VS  '+duel.rival.name+'  ·  '+zoneNames[zone]+'\n'+(why[duel.reason]||'대전 종료');
    $('home').textContent='타이틀로 돌아가기';$('home').focus();return;
@@ -2470,7 +2507,9 @@ function duelMenu(open){
  if(!open){document.activeElement?.blur?.();return}
  $('resume').hidden=false;$('resultEyebrow').textContent='LIVE  /  DUEL';
  $('resultTitle').textContent='대전 메뉴';
- $('resultDesc').textContent='메뉴를 연 동안에도 전투는 계속됩니다.\n나가면 기권 처리됩니다.';
+ const net=duel.link.connection?.();
+ const route=net?(net.blocked?'연결 대기':(net.direct?'기체 위치 직결':'기체 위치 중계')+'  ·  서버 왕복 '+net.rtt+' ms')+'\n':'';
+ $('resultDesc').textContent=route+'메뉴를 연 동안에도 전투는 계속됩니다.\n나가면 기권 처리됩니다.';
  $('home').textContent='기권하고 나가기';$('resume').focus()
 }
 function pause(){
@@ -2505,7 +2544,7 @@ window.addEventListener('resize',()=>{if(mode!=='menu'&&(render||cpu)){resize();
 function unfocused(){clearInput();if(mode==='range')practice.blur();else if(mode==='impact')showcase.pause();else if(!duel)pause()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)unfocused();else if(mode==='range'&&practice.running)schedule()});window.addEventListener('blur',unfocused);
 function tap(code){
- if(mode!=='fight')return;
+ if(mode!=='fight'||awaitingPose())return;
  if(code==='KeyZ'||code==='KeyX')switchContact(code==='KeyX'?1:-1);
  if(code==='KeyQ')sword();if(code==='KeyE')volley();if(code==='KeyR')power();if(code==='KeyJ'||code==='Pointer'){
    releaseHold=false;if(!drag?.moved){aimGrace=0;refineAim=false}
@@ -2524,9 +2563,17 @@ window.addEventListener('keydown',e=>{
  if(mode!=='fight'||!$('overlay').hidden||e.metaKey||e.ctrlKey||e.altKey)return;
  if(['Space','Tab','ArrowUp','ArrowLeft','ArrowRight','ArrowDown'].includes(e.code))e.preventDefault();
  if((e.code==='Tab'||e.code==='KeyF')&&!e.repeat)toggleLock();
- if(!e.repeat)tap(e.code);keys.add(e.code)
+ if(e.repeat)return;
+ keyboard.add(e.code);
+ if(!down(e.code))tap(e.code);
+ keys.add(e.code)
 });
-window.addEventListener('keyup',e=>{keys.delete(e.code);if(mode==='range'&&e.code==='KeyJ')practice.release();if(mode==='fight'&&index===1&&e.code==='KeyJ'&&!down('Pointer'))rail()});
+window.addEventListener('keyup',e=>{
+ if(mode==='range'&&e.code==='KeyJ')practice.release();
+ if(!keyboard.delete(e.code)||pressed(e.code))return;
+ keys.delete(e.code);
+ if(mode==='fight'&&index===1&&e.code==='KeyJ'&&!down('Pointer'))rail()
+});
 const scope=tacticalRadar($('radar'),lockBtn,pointerDelta,()=>mode==='fight'&&$('overlay').hidden,selectContact,switchContact,toggleLock);
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('pointerdown',e=>{
@@ -2542,14 +2589,15 @@ function pan(d,e,gun){
  d.moved=true;d.lastPan=clock;target=null;releaseHold=false;refineAim=true;aimGrace=.16;s.levelTime=0;
  // The primary button keeps capture outside its bounds. Pan in camera
  // space even when the browser is locked to a portrait screen.
- const sensitivity=gun?4.65:d.mouse?3.6:4.2;
+ const gain=d.mouse?1:touchSensitivity;
+ const sensitivity=(gun?4.65:d.mouse?3.6:4.2)*gain;
  const rate=sensitivity*.82/Math.min(850,Math.max(358,Math.min(innerWidth,innerHeight)*1.31));
  yaw+=dx*rate;pitch=clamp(pitch+dy*rate*.66,-.21,.825);
  d.x=e.clientX;d.y=e.clientY;
  if(gun){
    const pos=pointerDelta(e.clientX-innerWidth/2,e.clientY-innerHeight/2);
    const half=Math.max(innerWidth,innerHeight)/2;
-   d.edge=usingTouch&&Math.abs(pos.dx)>half-17?Math.sign(pos.dx):0
+   d.edge=usingTouch&&Math.abs(pos.dx)>half-17?Math.sign(pos.dx)*gain:0
  }
  track(0)
 }
@@ -2562,7 +2610,7 @@ canvas.addEventListener('pointermove',e=>pan(drag,e,false));
 function endDrag(e){
  if(!drag||drag.id!==e.pointerId)return;
  const d=drag;drag=null;keys.delete('Pointer');
- if(d.fire&&e.type!=='pointerup'&&!down('KeyJ'))cancelCharge();
+ if(d.fire&&e.type!=='pointerup'&&!down('KeyJ')){s.buffer=0;cancelCharge()}
  if(mode==='fight'&&e.type==='pointerup'){
   if(d.moved)settle(d);
   else if(!d.fire)toggleLock();
@@ -2570,42 +2618,82 @@ function endDrag(e){
  }
 }
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,endDrag);
+// Each active pointer owns one button. Releasing one finger must never
+// drop another held action or release a charge that is still being aimed.
+function pressed(code){
+ for(const p of pressEvents.values())if(p.code===code)return p;
+ return null
+}
+function releasePress(e){
+ const p=pressEvents.get(e.pointerId);
+ if(!p)return;
+ pressEvents.delete(p.id);
+ const next=pressed(p.code);
+ if(p===triggerDrag){
+  if(!next&&e.type==='pointerup')settle(p);
+  triggerDrag=next
+ }
+ if(next)return;
+ p.node.classList.remove('down');
+ if(keyboard.has(p.code))return;
+ keys.delete(p.code);
+ if(mode==='fight'&&p.code==='KeyJ'&&!down('Pointer')){
+  if(e.type!=='pointerup'){s.buffer=0;cancelCharge()}
+  else if(index===1)rail()
+ }
+}
 function hold(node,code){
  node.addEventListener('pointerdown',e=>{
-  if(mode!=='fight'||e.button>0)return;
+  if(mode!=='fight'||e.button>0||pressEvents.has(e.pointerId))return;
   e.preventDefault();node.setPointerCapture(e.pointerId);
-
-  if(code==='KeyJ'&&!triggerDrag)triggerDrag={id:e.pointerId,x:e.clientX,y:e.clientY,mouse:e.pointerType==='mouse',moved:false,edge:0};
-  pressEvents.set(e.pointerId,code);keys.add(code);node.classList.add('down');tap(code)
+  const p={code,node,id:e.pointerId,x:e.clientX,y:e.clientY,mouse:e.pointerType==='mouse',moved:false,edge:0};
+  if(code==='KeyJ'&&!triggerDrag)triggerDrag=p;
+  pressEvents.set(p.id,p);
+  node.classList.add('down');
+  if(!down(code)){keys.add(code);tap(code)}
  });
  if(code==='KeyJ'){
-   node.addEventListener('pointermove',e=>pan(triggerDrag,e,true));
-   node.addEventListener('contextmenu',e=>e.preventDefault());
+  node.addEventListener('pointermove',e=>{
+   const p=pressEvents.get(e.pointerId);
+   if(!p||p.node!==node)return;
+   if(p===triggerDrag)pan(p,e,true);
+   else{p.x=e.clientX;p.y=e.clientY}
+  });
+  node.addEventListener('contextmenu',e=>e.preventDefault());
  }
- function release(e){
-  if(!pressEvents.has(e.pointerId))return;
-  if(triggerDrag?.id===e.pointerId){
-   if(e.type==='pointerup')settle(triggerDrag);
-   triggerDrag=null
-  }
-  pressEvents.delete(e.pointerId);
-  if([...pressEvents.values()].includes(code))return;
-  keys.delete(code);node.classList.remove('down');
-  if(mode==='fight'&&index===1&&code==='KeyJ'&&!down('Pointer')){
-   if(e.type==='pointerup')rail();else cancelCharge()
-  }
- }
- for(const event of ['pointerup','pointercancel','lostpointercapture'])node.addEventListener(event,release);
- if(node!==canvas)node.onclick=e=>{if(e.detail===0)tap(code)}
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])node.addEventListener(event,e=>{
+  if(pressEvents.get(e.pointerId)?.node===node)releasePress(e)
+ });
+ node.onclick=e=>{if(e.detail===0)tap(code)}
 }
 
 for(const [key,code] of [['shootBtn','KeyJ'],['missileBtn','KeyE'],['bladeBtn','KeyQ'],['ultBtn','KeyR'],['boostBtn','ShiftLeft'],['ascendBtn','Space']])hold($(key),code);
 let joystickId=null;
+const movePad=$('joystick');
+function resetStick(){
+ touch.x=touch.y=0;joystickId=null;
+ movePad.classList.remove('active');
+ $('stick').style.transform='translate(-50%,-50%)'
+}
 function joystick(e){
  if(joystickId!==e.pointerId)return;
- const rect=$('joystick').getBoundingClientRect(),{dx,dy}=pointerDelta(e.clientX-rect.left-rect.width/2,e.clientY-rect.top-rect.height/2),r=rect.width*.33,den=Math.max(Math.hypot(dx,dy),r);
- touch.x=dx/den;touch.y=dy/den;$('stick').style.transform='translate(calc(-50% + '+touch.x*r+'px),calc(-50% + '+touch.y*r+'px))'
+ const rect=movePad.getBoundingClientRect(),r=rect.width*.33;
+ const {dx,dy}=pointerDelta(e.clientX-rect.left-rect.width/2,e.clientY-rect.top-rect.height/2);
+ Object.assign(touch,stickVector(dx,dy,r));
+ $('stick').style.transform='translate(calc(-50% + '+touch.x*r+'px),calc(-50% + '+touch.y*r+'px))'
 }
-$('joystick').onpointerdown=e=>{if(joystickId!==null)return;e.preventDefault();joystickId=e.pointerId;$('joystick').setPointerCapture(e.pointerId);joystick(e)};
-$('joystick').onpointermove=joystick;
-$('joystick').onlostpointercapture=e=>{if(e.pointerId===joystickId){touch.x=touch.y=0;joystickId=null;$('stick').style.transform='translate(-50%,-50%)'}};
+movePad.onpointerdown=e=>{
+ if(mode!=='fight'||joystickId!==null||e.button>0)return;
+ e.preventDefault();movePad.setPointerCapture(e.pointerId);
+ joystickId=e.pointerId;movePad.classList.add('active');joystick(e)
+};
+movePad.onpointermove=joystick;
+movePad.onpointerup=movePad.onpointercancel=movePad.onlostpointercapture=e=>{
+ if(e.pointerId===joystickId)resetStick()
+};
+// A browser may retarget a release to the window during a viewport change.
+// All release paths are idempotent, including a subsequent capture loss.
+for(const event of ['pointerup','pointercancel'])window.addEventListener(event,e=>{
+ if(e.pointerId===joystickId)resetStick();
+ releasePress(e);endDrag(e)
+});

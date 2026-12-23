@@ -35,7 +35,7 @@ const game=read('../public/game.js').replaceAll("from './","from '"+new URL('../
 const sim=await import('data:text/javascript,'+encodeURIComponent([game,ui.slice(ui.indexOf('const pilots='),ui.indexOf('let muted')),`
  cpu={};
  audio.start=audio.mode=audio.sfx=audio.contact=audio.thrust=audio.stop=()=>{};
- export {s,pilot,pilots,duel,difficulty,hurt,hostiles,hud};
+ export {s,pilot,pilots,duel,difficulty,hurt,hostiles,hud,fight,missiles,keys};
 `].join('\n')));
 await sim.ready;
 const maxed=(i,part)=>configure(sim.pilots[i],i,{xp:levels.at(-1),part,weapon:1});
@@ -78,4 +78,31 @@ for(const [id,base] of sim.pilots.entries()){
    assert.equal(hits.length,before+12,'invulnerability still cancels the entire attack')
  }
 }
+// A live network hold must still send poses while blocking movement,
+ // queued ordnance, attack commands and repeated samples.
+let blocked=false;
+const samples=[],damage=[];
+sim.start(sim.pilots[2],2,1,0,{
+ slot:0,started:1000,waitForRival:true,rival:sim.pilots[0],
+ snapshot:p=>samples.push(p),hit:n=>damage.push(n),leave(){},
+ connection:()=>({blocked,kind:blocked?'lost':'ready',rtt:82,remaining:12})
+});
+const input={x:0,y:0,z:-13,yaw:0,n:1,f:0};
+sim.receiveDuel(input);
+sim.s.well=2;sim.s.slash=.3;sim.missiles.push({});sim.keys.add('KeyJ');
+blocked=true;sim.interruptDuel();
+assert.equal(sim.missiles.length,0);assert.equal(sim.s.well,0);assert.equal(sim.s.slash,0);
+assert.equal(sim.keys.size,0);
+for(let i=0;i<90;i++)sim.fight(1/90);
+assert.ok(samples.length>=15);assert.ok(samples.every(p=>!p.b&&!p.h));
+sim.hud(false);
+assert.match(document.getElementById('duelNet').textContent,/내 연결 복구 중/);
+blocked=false;sim.receiveDuel(input);sim.hurt(sim.hostiles[0],100);
+assert.equal(damage.length,0);
+sim.receiveDuel({...input,n:2});sim.fight(1/90);sim.hurt(sim.hostiles[0],100);
+assert.equal(damage.length,1);
+sim.hud(false);assert.ok(document.getElementById('duelNet').hidden);
+assert.equal(document.getElementById('score').textContent,'82 ms');
+sim.healthDuel(1,1,'unknown','network');
+assert.equal(document.getElementById('resultTitle').textContent,'결과 미확인');
 console.log('Duel standard loadouts, symmetric damage, buffs, connection grace, countdown and invitation link passed');

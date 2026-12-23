@@ -5,14 +5,17 @@ import {traceLaser,emitLaser} from './laser.js';
 import {Vector3} from './three.module.js';
 import {combatMotion,strike} from './combat-motion.js';
 import {beginCut,sweep} from './blades.js';
-import {blocked,repel} from './cover.js';
+import {blocked,moveSuit,steer} from './cover.js';
 import {audio} from './audio.js';
 const V=()=>new Vector3(),rad=x=>Math.atan2(Math.sin(x),Math.cos(x)),pct=x=>Math.round(100*x);
 const BOOST=1,FIRE=2,INV=4,PARRY=8,FORT=16,ULT=32,SIDE=64,HOT=128,LEFT=256,AIM=2048;
+const HZ=15,STEP=1/HZ,STALE=.8,LEAD=.095,TAIL=LEAD-STEP;
+const clamp=(v,min,max)=>Math.max(min,Math.min(max,Number.isFinite(v)?v:0));
 export function makeDuel(link){
  const rival=link.rival,id=[0,1,4,5].indexOf(rival.type);
  return {link,id,rival,n:0,elapsed:0,out:{b:0,e:0,g:0,i:0,j:0,k:0,c:0},
-  goal:V(),velocity:V(),age:0,remote:{v:V(),aimPoint:V(),thrust:0,boostKick:0}};
+  goal:V(),velocity:V(),age:0,samples:[],cursor:0,interval:STEP,jitter:0,recovering:false,
+  remote:{v:V(),aimPoint:V(),thrust:0,boostKick:0}};
 }
 export function snapshot(d,hero,s,target){
  const p=hero.position;
@@ -21,17 +24,73 @@ export function snapshot(d,hero,s,target){
  d.link.snapshot({x:pct(p.x)/100,y:pct(p.y)/100,z:pct(p.z)/100,yaw:Math.round(rad(hero.rotation.y)*1000)/1000,
    n:++d.n,f,a:pct(s.strafe),d:pct(s.charge),h:Math.round(1000*s.slash),...d.out});
 }
+// Keep the sequence watermark when the connection stalls. Delayed relay
+// copies must not restart prediction, animations or a gravity pull.
+export function resetRival(d){
+ d.recovering=true;d.seen=d.input;d.age=Math.max(d.age,STALE);
+ d.samples.length=0;d.interval=STEP;d.jitter=0;
+ d.velocity.set(0,0,0);d.remote.v.set(0,0,0);
+ d.remote.cut=null;d.remote.dashing=d.remote.firing=false;
+ d.remote.boostKick=d.remote.thrust=d.remote.slash=d.remote.charge=0;
+ d.drag=0;d.anchor=null;
+ if(d.unit)d.unit.route=null
+}
 export function acceptPose(d,p){
- if(!p||![p.x,p.y,p.z,p.yaw,p.n].every(Number.isFinite)||p.n<=(d.input?.n||0))return;
  const from=d.input;
- if(from){
-  // Packet numbers count 15 Hz samples, not requests. A delayed poll can
-  // contain several frames of motion; never apply its velocity indefinitely.
-  d.velocity.set(p.x-from.x,p.y-from.y,p.z-from.z).multiplyScalar(15/(p.n-from.n)).clampLength(0,55);
- }
+ if(!p||![p.x,p.y,p.z,p.yaw].every(Number.isFinite)||!Number.isSafeInteger(p.n)||p.n<=(from?.n||0)||p.n>1e6)return;
+ // The sender numbers snapshots at 15 Hz. Keep this timeline independent
+ // of receive cadence, including when both peer and relay deliver a pose.
+ const gap=(p.n-(from?.n||0))/HZ;
+ if(!d.recovering&&(gap>=STALE||d.age>=STALE))resetRival(d);
+ if(from&&!d.recovering){
+  d.interval+=.18*(Math.min(.22,gap)-d.interval);
+  d.jitter+=.16*(Math.min(.12,Math.abs(d.age-gap))-d.jitter);
+  d.velocity.set(p.x-from.x,p.y-from.y,p.z-from.z).multiplyScalar(1/gap).clampLength(0,60);
+  // A brief application pause can skew the sender and display clocks.
+  d.cursor=clamp(d.cursor,p.n/HZ-.26,p.n/HZ+LEAD);
+ }else d.cursor=p.n/HZ-.04;
  d.goal.set(p.x,p.y,p.z);d.age=0;
- // Optional animation data must never inject NaN into the rig or the camera.
- d.input={...p,a:(p.a||0),d:Math.min(p.d||0,100),h:Math.min(p.h||0,460),c:Math.min(p.c||100,100)};
+ const sample={x:p.x,y:p.y,z:p.z,yaw:p.yaw,n:p.n,f:p.f|0,
+  a:clamp(p.a,-100,100),d:clamp(p.d,0,100),h:clamp(p.h,0,460),c:clamp(p.c,0,100)};
+ // Counters are cumulative for this room. A resumed pose is a baseline,
+ // not a request to replay every action since the last visible frame.
+ for(const key of ['b','e','g','i','j','k'])sample[key]=Math.max(from?.[key]||0,clamp(p[key],0,1e6));
+ if(d.recovering){d.seen=sample;d.remote.dashing=!!(sample.f&BOOST);d.recovering=false}
+ d.input=sample;
+ d.samples.push(sample);if(d.samples.length>6)d.samples.shift()
+}
+function moveRival(d,dt,prev){
+ const latest=d.input,queue=d.samples,e=d.unit,m=e.mesh;
+ if(!queue.length)return;
+ // About 40 ms for a clean peer connection, up to 135 ms for a jittery
+ // relay. Slew the playback clock rather than jumping on packet arrival.
+ const lag=Math.min(.135,.04+.72*(d.interval-STEP)+d.jitter);
+ const error=latest.n/HZ+d.age-lag-(d.cursor+dt);
+ d.cursor+=dt*(1+clamp(error*4,-.22,.3));
+ while(queue.length>1&&queue[1].n/HZ<=d.cursor)queue.shift();
+ const [a,b]=queue,target=V().copy(a);
+ let yaw=a.yaw;
+ if(b){
+   const t=clamp((d.cursor*HZ-a.n)/(b.n-a.n),0,1);
+   target.lerp(b,t);yaw+=rad(b.yaw-a.yaw)*t
+ }else{
+   // Run out of samples gracefully. Coast for at most 95 ms of travel
+   // and settle back to the last measured point when the feed goes quiet.
+   const lead=Math.max(0,d.cursor-a.n/HZ);
+   const coast=lead<STEP?lead:LEAD-TAIL*Math.exp(-(lead-STEP)/TAIL);
+   target.addScaledVector(d.velocity,coast*clamp((.55-d.age)/.25,0,1))
+ }
+ bound(target);target.y=clamp(target.y,0,8.5);
+ // Reconciliation across a missing corner must respect the same hull
+ // and street geometry as local driving, even after a long suspension.
+ if(prev.distanceToSquared(target)>4&&blocked(prev,target,1.2)){
+   const corner=steer(e,target,1.26,dt);
+   if(corner)target.set(corner.x,Math.max(prev.y,target.y),corner.z)
+ }else e.route=null;
+ const delta=target.sub(prev).multiplyScalar(1-Math.exp(-dt*38));
+ delta.clampLength(0,78*Math.min(dt,.04));
+ m.position.add(delta);moveSuit(m.position,prev);
+ m.rotation.y+=rad(yaw-m.rotation.y)*(1-Math.exp(-dt*32))
 }
 export function armorFactor(d){
  const f=d.input?.f||0;
@@ -89,22 +148,18 @@ export function stepRival(d,dt,worldTime,player,fx,sig,pan,onBlock){
  const e=d.unit,p=d.input,m=e.mesh,u=m.userData,r=d.remote,prev=m.position.clone();
  e.hit=Math.max(0,e.hit-dt*6);e.stun=Math.max(0,e.stun-dt);
  if(e.afterTime>0)e.afterTime-=dt;else e.afterHp=Math.max(e.hp,(e.afterHp||e.hp)-e.max*dt*1.74);
- if(!p)return;
+ if(!p||!(dt>0))return;
  d.age+=dt;
- const f=d.age<.58?p.f:0;
- const target=d.goal.clone().addScaledVector(d.velocity,Math.min(.076,d.age)*Math.max(0,1-d.age*2));
- bound(target);
- target.y=Math.max(0,Math.min(8.5,target.y));
- m.position.lerp(target,1-Math.exp(-dt*23));
- repel(m.position,1.28);
- m.rotation.y+=rad(p.yaw-m.rotation.y)*(1-Math.exp(-dt*24));
+ const live=d.age<.58,f=live?p.f:0;
+ moveRival(d,dt,prev);
  r.v.copy(m.position).sub(prev).multiplyScalar(1/dt).clampLength(0,60);
  if(!r.dashing&&(f&BOOST)){r.boostKick=1;audio.sfx('jet',pan)}
  r.boostKick=Math.max(0,r.boostKick-dt/.38);r.thrust=Math.max(0,r.thrust-dt*7);
- r.dashing=!!(f&BOOST);r.strafe=p.a/100;r.firing=!!(f&FIRE);r.charge=p.d/100;
+ r.dashing=!!(f&BOOST);r.strafe=live?p.a/100:0;r.firing=!!(f&FIRE);r.charge=live?p.d/100:0;
  r.parry=+(!!(f&PARRY));r.fort=+(!!(f&FORT));r.ult=+(!!(f&ULT));r.side=+(!!(f&SIDE));r.hot=+(!!(f&HOT));r.chain=f>>9&3;
  r.slash=Math.max(0,p.h/1000-d.age);
- if(d.seen!==p)remoteAction(d,e,p,player,fx,sig,pan,onBlock);
+ if(!live)d.seen=p;
+ else if(d.seen!==p)remoteAction(d,e,p,player,fx,sig,pan,onBlock);
  if(f&AIM){
   const look=r.aimPoint.copy(player).sub(m.position),c=Math.cos(m.rotation.y),s=Math.sin(m.rotation.y);
   look.set(look.x*c-look.z*s,look.y,look.z*c+look.x*s);
