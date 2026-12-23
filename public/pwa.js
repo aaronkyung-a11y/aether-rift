@@ -46,38 +46,22 @@
     rememberInstall(true);
     update();
   });
+  // A second game tab can finish installation or dismiss the invitation
+  // while this screen is suspended. Do not reuse its old native offer.
+  window.addEventListener('storage', event => {
+    if (event.key === installedKey && event.newValue === '1') {
+      previouslyInstalled = installed = true;
+      offer = null;
+    } else if (event.key === installedKey && event.newValue === null) {
+      previouslyInstalled = installed = false;
+    } else if (event.key === reminderKey && Number(event.newValue) > Date.now()) {
+      quiet = true;
+    } else return;
+    update();
+  });
   display.addEventListener?.('change', () => update());
   minimal.addEventListener?.('change', () => update());
   fullscreen.addEventListener?.('change', () => update());
-
-  // Let the browser finish fetching the boot video and the initial view first.
-  if (isSecureContext && 'serviceWorker' in navigator) {
-    window.addEventListener('load', async () => {
-      try {
-        const registration = await navigator.serviceWorker.register(new URL('sw.js', base), {
-          scope: base.href, updateViaCache: 'none'
-        });
-        // A full cache may be waiting on another game window or a live match.
-        // Never interrupt a sortie or replace the assets underneath it.
-        const ready = () => {
-          if (!registration.waiting || !navigator.serviceWorker.controller) return;
-          const tag = document.getElementById('releaseTag');
-          const notice = document.getElementById('updateReady');
-          const help = document.getElementById('help');
-          tag.textContent = 'NEW';
-          notice.hidden = false;
-          help.title = '새 버전 적용 방법 · 조작법';
-          help.setAttribute('aria-label', help.title);
-        };
-        const watch = () => registration.installing?.addEventListener('statechange', ready);
-        registration.addEventListener('updatefound', watch);
-        watch();
-        ready();
-      } catch (err) {
-        console.warn('오프라인 저장을 시작하지 못했습니다.', err);
-      }
-    }, {once: true});
-  }
 
   function instructions() {
     const ua = navigator.userAgent;

@@ -15,6 +15,10 @@ const shell=src.replace('<html lang="ko">','<html lang="ko" data-static-pwa>')
  .replace('>1:1 대전</button>','>대전 서버로 이동 ↗</button>');
 assert.ok(shell.includes('data-static-pwa')&&shell.includes('대전 서버로 이동'));
 const version=createHash('sha256').update(worker).update(shell).digest('hex').slice(0,20);
+const hashes=JSON.parse(worker.match(/const DIGESTS = (\[[\s\S]*?\]);/)[1]);
+hashes[files.indexOf('index.html')]=createHash('sha256').update(shell).digest('hex');
+const published=worker.replace(/const DIGESTS = \[[\s\S]*?\];/,'const DIGESTS = '+JSON.stringify(hashes,null,2)+';')
+ .replace(/const VERSION = '[^']+';/,"const VERSION = '"+version+"';");
 const licenses=(await readdir(pub)).filter(file=>file.endsWith('-license.txt'));
 await mkdir(out,{recursive:true});
 for(const file of [...files,...licenses]){
@@ -23,7 +27,7 @@ for(const file of [...files,...licenses]){
  await copyFile(new URL(file,pub),new URL(file,out))
 }
 await writeFile(new URL('index.html',out),shell);
-await writeFile(new URL('sw.js',out),worker.replace(/const VERSION = '[^']+';/,"const VERSION = '"+version+"';"));
+await writeFile(new URL('sw.js',out),published);
 await writeFile(new URL('.nojekyll',out),'');
 const manifest=JSON.parse(await readFile(new URL('manifest.webmanifest',out),'utf8'));
 for(const link of [manifest.start_url,manifest.scope,manifest.id,...manifest.shortcuts.map(x=>x.url)]){

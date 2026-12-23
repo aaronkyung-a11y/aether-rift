@@ -45,7 +45,7 @@ import {makeFX} from './vfx.js';
 import {audio} from './audio.js';
 const $=id=>document.getElementById(id), V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=T.MathUtils.clamp,
   sin=Math.sin,cos=Math.cos, PI=Math.PI, rand=(a,b)=>a+(b-a)*Math.random(),ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)},
-  addY=(v,y)=>v.clone().add(V(0,y,0)),wrap=a=>Math.atan2(sin(a),cos(a)),pad=n=>('0'+Math.floor(n)).slice(-2),timeLabel=t=>pad(t/60)+':'+pad(t%60);
+  addY=(v,y)=>v.clone().add(V(0,y,0)),wrap=a=>Math.atan2(sin(a),cos(a)),pad=n=>String(Math.floor(n)).padStart(2,'0'),timeLabel=t=>pad(t/60)+':'+pad(t%60);
 const review=recorder($),caution=cautionPanel($);
 function updateCaution(){
  const incoming=duel||waitWave||trip===TRAINING||trip===COVER?null:nextThreat(hostiles,vents,shocks,zone,here(),playerCenter(),center,salvo,blocked);
@@ -223,7 +223,7 @@ function selectOutput(safe){
  resize()
 }
 function fallback(){
- if(software||mode==='menu'&&!hero)return;
+ if(software||!render)return;
  selectOutput(true);
  if(mode==='fight')announce('화면 보호 · 호환 모드 전환',1.35)
 }
@@ -305,7 +305,12 @@ function pulse(a,b=0){
 }
 function project(pt,w=overlay.width,h=overlay.height){const q=pt.clone().project(camera);if(q.z>1||q.z< -1)return null;return {x:(1+q.x)*w/2,y:(1-q.y)*h/2,z:q.z}}
 function active(){return mode==='range'?practice.running:mode==='impact'?showcase.running:mode==='fight'||mode==='sync'||mode==='ending'}
-function schedule(){if(!scheduled){lastTick=performance.now();scheduled=true;requestAnimationFrame(frame)}}
+function schedule(){
+ // A background tab can keep the old frame queued through a pause. Rebase
+ // its clock on every explicit start or resume without adding a second loop.
+ lastTick=performance.now();
+ if(!scheduled){scheduled=true;requestAnimationFrame(frame)}
+}
 export function start(spec,id,level=1,map=-1,link=null,from=1,careerEnabled=false,special=false){
  duel=link?makeDuel(link):null;
  if(duel){spec=duelSpec(spec);spec.hp*=6;duel.rival=duelSpec(duel.rival);level=1}
@@ -2447,7 +2452,7 @@ function result(){
    $('resultTitle').textContent=(s.won?'시간 종료':'기체 대파')+' · '+s.kills+'기 격파';
    $('resultDesc').textContent=pilot.name+'  ·  '+levels[difficulty]+'  ·  '+s.score.toLocaleString()+'점'+
      '\n자세 붕괴 '+s.breaks+'회  ·  치명타 '+s.critCount+'회  ·  '+(index===0?'방어 '+s.guards:'저스트 회피 '+s.evades)+'회'+
-     '\n최고 기록  '+run.best.kills+'기  /  '+run.best.score.toLocaleString()+'점';
+     '\n최고 기록  '+run.best.kills+'기  /  '+run.best.score.toLocaleString()+'점'+(run.saved?'':' · 이번 실행만 유지');
    $('restart').textContent='60초 재도전';$('restart').focus();return
  }
  if(s.job){
@@ -2538,8 +2543,16 @@ $('home').onclick=()=>{
   const previous=duel;duel=null;$('restart').hidden=false;$('home').textContent='격납고로 복귀';
   previous.link.leave();
  }
- review.bind(null,null,false);s.log=null;
- clean();film.clearRect(0,0,particles.width,particles.height);mode='menu';exitField();audio.mode('menu');$('overlay').hidden=$('hud').hidden=$('sync').hidden=true;$('menu').hidden=false;window.dispatchEvent?.(s.job?new CustomEvent('rift-missions',{detail:zone}):new Event('rift-return'));ctx.clearRect(0,0,overlay.width,overlay.height)};
+ const missions=!!s?.job;
+ review.bind(null,null,false);clean();
+ // Detached rigs, the final wreck and pending strikes can still be held
+ // through the sortie state after the scene itself has been cleared.
+ hero=body=sentinel=s=null;vents=[];boosting=false;
+ film.clearRect(0,0,particles.width,particles.height);ctx.clearRect(0,0,overlay.width,overlay.height);
+ mode='menu';exitField();audio.mode('menu');
+ $('overlay').hidden=$('hud').hidden=$('sync').hidden=true;$('menu').hidden=false;
+ window.dispatchEvent?.(missions?new CustomEvent('rift-missions',{detail:zone}):new Event('rift-return'))
+};
 window.addEventListener('resize',()=>{if(mode!=='menu'&&(render||cpu)){resize();if(mode==='range'){frameGuns(practice.close);draw(0)}else if(mode==='impact'){showcase.display();draw(0)}else if(mode==='paused'||mode==='result')draw(0)}});
 function unfocused(){clearInput();if(mode==='range')practice.blur();else if(mode==='impact')showcase.pause();else if(!duel)pause()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)unfocused();else if(mode==='range'&&practice.running)schedule()});window.addEventListener('blur',unfocused);

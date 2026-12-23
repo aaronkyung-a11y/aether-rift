@@ -14,7 +14,7 @@ const appWindow=android&&window.self===window.top&&(
 );
 const isFull=()=>fullWindow.matches||!!document.fullscreenElement;
 const canRequest=()=>document.fullscreenEnabled&&!!document.documentElement.requestFullscreen;
-let firstTap=appWindow&&!isFull()&&canRequest(),request=null;
+let firstTap=false,request=null;
 
 function stopWaiting(){
  if(!firstTap)return;
@@ -43,18 +43,35 @@ function tryAppScreen(){
  });
 }
 function onAppTap(event){
- if(!event.isTrusted||event.target?.closest?.('#full, #shareApp, input, textarea, a[href]'))return;
+ if(document.hidden||!event.isTrusted||event.target?.closest?.('#full, #shareApp, input, textarea, a[href]'))return;
  tryAppScreen();
 }
-if(firstTap){
- game.classList.add('tapFullscreen');
- // This module loads with the logo. Let the original button handle the
- // gesture too, including unmuting the intro and opening the hangar.
- window.addEventListener('click',onAppTap);
+if(appWindow){
+ // A phone may drop DOM fullscreen while another app is in front. Only
+ // re-arm after a background loss, never after Back on a visible game.
+ let restore=false;
+ function waitForTap(){
+   if(firstTap||isFull()||!canRequest())return;
+   firstTap=true;
+   game.classList.add('tapFullscreen');
+   window.addEventListener('click',onAppTap);
+ }
+ function suspend(){restore ||= isFull()}
+ function resume(){
+   if(document.hidden)return;
+   if(restore)waitForTap();
+   restore=false;
+   measure()
+ }
+ waitForTap();
+ document.addEventListener('visibilitychange',()=>document.hidden?suspend():resume());
+ window.addEventListener('pagehide',suspend);
+ window.addEventListener('pageshow',resume);
  document.addEventListener('fullscreenchange',()=>{
-   stopWaiting();
+   if(isFull())stopWaiting();
    game.classList.remove('retryFullscreen');
  });
+ fullWindow.addEventListener?.('change',()=>{if(isFull())stopWaiting()})
 }
 export async function toggleFullscreen(){
  stopWaiting();

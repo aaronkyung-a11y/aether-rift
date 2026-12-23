@@ -2,7 +2,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#0a101b"><meta name="description" content="파일럿과 전투 장갑이 하나가 되는 3D 메카 액션. 네 명의 파일럿 중 한 명을 선택해 궤도 도시를 지켜라.">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" sizes="192x192" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Aether Rift">
-<script src="pwa.js"></script><link rel="modulepreload" href="ui.js">
+<script src="pwa.js"></script><script type="module" src="updates.js"></script><link rel="modulepreload" href="ui.js">
 <title>AETHER RIFT — 에테르 리프트</title><link rel="preload" href="lyra.webp" as="image"><link rel="preload" href="ui.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="menu-v2.css"><link rel="stylesheet" href="combat.css"><link rel="stylesheet" href="maps.css"><link rel="stylesheet" href="field.css"><link rel="stylesheet" href="hangar.css"><link rel="stylesheet" href="bay.css"><link rel="stylesheet" href="pwa.css"><link rel="stylesheet" href="duel.css"><link rel="stylesheet" href="intro.css"><link rel="stylesheet" href="operations.css"><link rel="stylesheet" href="recorder.css"><link rel="stylesheet" href="impact-view.css"><link rel="stylesheet" href="practice.css"><link rel="stylesheet" href="caution.css"><link rel="stylesheet" href="workshop.css"><link rel="stylesheet" href="missions.css"><link rel="stylesheet" href="touch-controls.css"></head>
 <body><main id="game" class="booting">
 <section id="intro" aria-label="AaronK"><video src="aaronk.mp4" playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback aria-label="AaronK 로고"></video><button type="button" hidden>로고 재생</button></section>
@@ -15,7 +15,7 @@
 <button id="shareApp" class="tool" type="button" aria-label="친구에게 공유" title="친구에게 공유"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/></svg><span><span>친구에게 </span>공유</span></button>
 <button id="bayOpen" class="tool" aria-label="3D 격납고" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5m-9 5v10M8 4.8l9 5"/></svg><span>격납고</span></button>
 <button id="mapOpen" class="tool" aria-label="전장 선택" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/></svg><span>전장<span class="mapCurrent"> · <span id="mapChoice">순환 작전</span></span></span></button>
-<button id="help" class="tool" aria-label="조작법 · V40 변경점" aria-haspopup="dialog" title="조작법 · V40 변경점"><svg viewBox="0 0 24 24"><path d="M8 6h8q4 0 5 6l1 5c.6 4-3 4-5 1l-2-2H9l-2 2c-2 3-5.6 3-5-1l1-5q1-6 5-6Z"/><path d="M6 11.4h4m-2-2v4m7-1h.2m2.4-2.3h.2"/></svg><span>조작법</span><b id="releaseTag" aria-hidden="true">V40</b></button>
+<button id="help" class="tool" aria-label="조작법 · V41 변경점" aria-haspopup="dialog" title="조작법 · V41 변경점"><svg viewBox="0 0 24 24"><path d="M8 6h8q4 0 5 6l1 5c.6 4-3 4-5 1l-2-2H9l-2 2c-2 3-5.6 3-5-1l1-5q1-6 5-6Z"/><path d="M6 11.4h4m-2-2v4m7-1h.2m2.4-2.3h.2"/></svg><span>조작법</span><b id="releaseTag" aria-hidden="true">V41</b></button>
 <button id="sound" class="tool" aria-label="소리 끄기" title="소리 끄기"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="soundOn" d="M15.8 8.4q3.4 3.6 0 7.2M18.8 5q6.4 7 0 14"/><path class="soundOff" d="m16 9 6 6m0-6-6 6"/></svg></button>
 <button id="hangarFlip" class="tool" title="화면 180° 돌리기" aria-label="화면 180° 돌리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 0 1 15-6l2 2m-5 0h5V2M21 13a9 9 0 0 1-15 6l-2-2m5 0H4v5"/><rect x="7.5" y="9.5" width="9" height="5" rx=".65"/></svg></button>
 <button id="full" class="tool" aria-label="전체 화면" title="전체 화면"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button></div>
@@ -23,7 +23,7 @@
 <h1 aria-label="AETHER RIFT">
 <svg viewBox="0 0 503 193" role="img" aria-label="AETHER RIFT">
 <defs><linearGradient id="silver" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".65" stop-color="#f8f8fa"/><stop offset="1" stop-color="#b9c9d6"/></linearGradient><linearGradient id="fire" x2=".05" y2="1"><stop stop-color="#ff9140"/><stop offset="1" stop-color="#ff5219"/></linearGradient>
-<path id="r" d="M0 0H64L76 12V40L65 51H55L77 77H48L20 41H51L55 37V22L51 18H21V29H0ZM0 34H19V77H0Z"/><path id="e" d="M0 0H70L62 18H0ZM0 29H59L52 46H21V59H70L62 77H0Z"/><path id="t" d="M0 0H77L70 18H48V77H26V18H0Z"/></defs>
+<path id="r" d="M0 0H64L76 12V41L65 51H55L77 77H48L20 41H51L55 37V22L51 18H21V29H0ZM0 34H19V77H0Z"/><path id="e" d="M0 0H70L62 18H0ZM0 29H59L52 46H21V59H70L62 77H0Z"/><path id="t" d="M0 0H77L70 18H48V77H26V18H0Z"/></defs>
 <g transform="translate(30 3) skewX(-12)" fill="url(#silver)"><path d="M-9 77 26 0H50L82 77H58L37 22 26 48H39L46 65H19L13 77Z"/><use href="#e" x="86"/><use href="#t" x="157"/><path d="M235 0H256V29H285V0H306V77H285V47H256V77H235Z"/><use href="#e" x="315"/><use href="#r" x="390"/></g>
 <g transform="translate(21 89) skewX(-12) scale(1.37 1.3)" fill="url(#fire)"><use href="#r"/><path d="M83 0H106V77H83ZM114 0H185L177 18H114ZM114 29H173L165 47H136V77H114Z"/><use href="#t" x="187"/><path d="M277 0H294L257 77H240ZM304 0H315L276 77H265ZM325 0H332L295 77H287Z"/></g>
 </svg>
@@ -169,12 +169,12 @@
 <div class="manualMode" role="group" aria-label="조작 기기"><button id="pcMode" aria-pressed="true">PC</button><button id="touchMode" aria-pressed="false">모바일</button></div>
 <button id="closeGuide" aria-label="조작법 닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
 <div class="releaseNote">
-<strong>V40</strong>
-<div class="newDrill"><b>친구 대전 자동 복귀 · 터치 설정</b>
-<span>대전 중 연결이 끊기면 15초 안에 같은 화면으로 돌아오세요. 모바일 탭에서 공격 버튼 위치와 크기, 시점 감도를 바꿀 수 있습니다.</span>
+<strong>V41</strong>
+<div class="newDrill"><b>저장 기록 보호 · 오프라인 출격</b>
+<span>기록 저장에 실패하면 다시 시도합니다. 오프라인에서도 싱글 전투와 훈련을 즐길 수 있습니다.</span>
 <button type="button" id="districtOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5 10 9 18 5M2 10 10 14 18 10"/></svg>제9구역 출격</button>
 <button type="button" id="coverOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 17 5v5q0 5-7 8-7-3-7-8V5Z M6 10h8M10 6v8"/></svg>엄폐 사격 훈련</button>
-<em id="updateReady" hidden>새 버전이 준비됐습니다. 전투를 마친 뒤 게임 창을 모두 닫고 다시 열면 적용됩니다.</em></div>
+</div>
 <div class="rangeLinks">
 <button type="button" id="poseOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z"/></svg>전투 자세 보기</button>
 <button type="button" id="alertOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 19 18H1Zm0 5v5m0 2v2"/></svg>경보 훈련 시작</button>
@@ -183,6 +183,10 @@
 <button type="button" id="soundOpen"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M3 12v-1a8 8 0 0116 0v1M3 11h4v8H5a2 2 0 01-2-2ZM19 11h-4v8h2a2 2 0 002-2Z"/></svg>소리 훈련</button>
 <button type="button" id="openImpact"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z"/></svg>격파 시연</button>
 <button type="button" id="trainLyra"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M3 1l6 3 9 11-2 2L5 7zM19 1l-6 3-9 11 2 2L17 7zM1 14l7 7M14 21l7-7"/></svg>리라 연격 훈련</button></div>
+</div>
+<div id="buildStatus" hidden>
+<div class="cacheState"><i aria-hidden="true"></i><span role="status" id="updateReady">오프라인 준비 중</span></div>
+<button type="button" id="checkUpdate" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/></svg><span id="updateAction">업데이트 확인</span></button>
 </div>
 <div class="manualBody">
 <div class="navigation">

@@ -1,3 +1,4 @@
+import {saveSlot} from './save-store.js';
 // Only regular solo operations open a sortie ledger. Duel, drills, previews
 // and timed runs always read the original, unmodified pilot specification.
 export const CAREER_KEY='rift-workshop-v1';
@@ -42,27 +43,29 @@ function sanitize(raw){
  });
  return {credits:whole(raw?.credits,99999999),owned,frames}
 }
-let memory,temporary=false;
-export function career(){
- if(!temporary){
-   let value;
-   try{value=localStorage.getItem(CAREER_KEY)}
-   catch{temporary=true}
-   if(!temporary){
-     try{memory=JSON.parse(value)}catch{memory=null}
-   }
+function mergeCareer(latest,base,local){
+ const next=sanitize(latest);
+ // Recover earnings before reapplying purchases. An unlock acquired in
+ // both tabs is charged just once. Never spend another tab's credits twice.
+ next.credits+=local.credits-base.credits;
+ for(const [id,part] of parts.entries()){
+   if(local.owned[id]&&!base.owned[id])next.credits+=part.cost
  }
- return sanitize(memory)
-}
-function write(data){
- memory=data;
- if(!temporary){
-   try{localStorage.setItem(CAREER_KEY,JSON.stringify(data))}
-   catch{temporary=true}
+ for(const [id,part] of parts.entries()){
+   if(!local.owned[id]||base.owned[id]||next.owned[id]||next.credits<part.cost)continue;
+   next.credits-=part.cost;next.owned[id]=true
  }
- return !temporary
+ for(const [i,frame] of local.frames.entries()){
+   const before=base.frames[i],after=next.frames[i];
+   after.xp+=frame.xp-before.xp;
+   if(frame.weapon!==before.weapon)after.weapon=frame.weapon;
+   if(frame.part!==before.part&&next.owned[frame.part])after.part=frame.part
+ }
+ return next
 }
-export function isTemporary(){return temporary}
+const slot=saveSlot(CAREER_KEY,sanitize,raw=>Array.isArray(raw?.frames),mergeCareer);
+export const career=slot.read,isTemporary=slot.temporary;
+const write=slot.write;
 export function fit(id,weapon,part,buy=false){
  const data=career(),frame=data.frames[id];
  if(!Number.isInteger(id)||!frame||![0,1].includes(weapon)||!isPart(part))return false;
