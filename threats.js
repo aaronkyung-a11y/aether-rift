@@ -1,6 +1,7 @@
 // A forecast only. Sample the live attack clocks so pause, hit stop and
 // interrupted windups cannot leave a wall-clock countdown on the HUD.
-const kinds=[null,'beam','salvo','rush','shock'];
+import {patternContact} from './boss-patterns.js';
+const kinds=[null,'beam','salvo','rush','shock','signature'];
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const socket=(hook,fallback)=>hook?hook.getWorldPosition(fallback.clone()):fallback;
 
@@ -62,6 +63,10 @@ export function nextThreat(hostiles,vents,shocks,zone,playerPosition,playerCente
    if(e.stun>0||e.breakTime>0||e.posture?.remaining>0||(!e.aim&&kind!=='shock'))continue;
    if(best&&best.remaining<=e.tele)continue;
    const source=center(e);
+   if(kind==='signature'){
+     if(patternContact(e.pattern,feet,chest,source,blocked))consider(kind,source,e.tele,e.wait,e);
+     continue
+   }
    if(blocked(source,chest))continue;
    // While tracking, an apparent miss can still follow the player. Only
    // test the final corridor or landing circles after the aim is committed.

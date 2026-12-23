@@ -2,12 +2,12 @@
 export const zoneNames=['노을의 갑판','셀레네 빙하','칼데라 심층부','제9구역','붉은 협곡','폭풍 해상기지','달 관측소','균열의 성소'];
 export const zoneColors=['#ffb977','#83edff','#ff9159','#70ddff','#ffbd80','#76efff','#acd9ff','#e6acff'];
 
-// Weapon patterns: fan, rail, barrage, charge, shock. Enrage starts at 52% armour.
+// Weapon patterns: fan, rail, barrage, charge, shock, signature. Enrage starts at 52% armour.
 export const commanders=[
- {name:'ABYSS TITAN',ko:'어비스 타이탄',tag:'TITAN',color:'#ff4627',patterns:[[0,2,1,4],[4,0,2,1,4,1]]},
- {name:'IRON BASTION',ko:'아이언 바스티온',tag:'BASTION',color:'#ffb449',patterns:[[2,0,2,4],[2,1,2,0,4]]},
- {name:'POLARIS',ko:'폴라리스',tag:'POLARIS',color:'#6fdbff',patterns:[[1,3,1,0],[3,1,1,3,0]]},
- {name:'ECLIPSE',ko:'이클립스',tag:'ECLIPSE',color:'#cd78ff',patterns:[[4,3,1,2,0],[4,1,3,4,0,2,3]]}
+ {name:'ABYSS TITAN',ko:'어비스 타이탄',tag:'TITAN',color:'#ff4627',patterns:[[5,0,2,1,4],[5,4,0,2,5,1,4,1]]},
+ {name:'IRON BASTION',ko:'아이언 바스티온',tag:'BASTION',color:'#ffb449',patterns:[[5,2,0,2,4],[5,1,2,0,5,4,2]]},
+ {name:'POLARIS',ko:'폴라리스',tag:'POLARIS',color:'#6fdbff',patterns:[[5,1,3,1,0],[5,3,1,1,5,3,0]]},
+ {name:'ECLIPSE',ko:'이클립스',tag:'ECLIPSE',color:'#cd78ff',patterns:[[5,4,3,1,2,0],[5,4,1,3,5,4,0,2,3]]}
 ];
 const patrol=(zone,types,hp)=>({zone,types,hp});
 const clash=(zone,style,hp,types)=>({zone,style,boss:commanders[style],bossHP:hp,types,hp:680+style*75});
