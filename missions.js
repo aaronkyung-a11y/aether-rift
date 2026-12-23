@@ -1,3 +1,4 @@
+import {saveSlot} from './save-store.js';
 // Each special operation runs on one existing arena. Time advances with the
 // simulation, so neither the launch movie nor a paused game costs an attempt.
 import {makeOperation} from './operations.js';
@@ -109,36 +110,44 @@ export function advanceMission(job,dt,feet,alive){
 
 export const recordKey='rift-missions-v1';
 const empty=()=>({stars:0,best:0,clears:0});
-let local={},temporary=false;
-function read(){
- if(!temporary){
-   let raw;
-   try{raw=localStorage.getItem(recordKey)}catch{temporary=true}
-   if(!temporary){try{local=JSON.parse(raw)||{}}catch{local={}}}
+function validRow(row){
+ return Number.isSafeInteger(row?.stars)&&row.stars>=1&&row.stars<=3&&
+   Number.isFinite(row.best)&&row.best>=0&&Number.isSafeInteger(row.clears)&&row.clears>0
+}
+function cleanRecords(raw){
+ const data={};
+ for(const [key,row] of Object.entries(raw||{})){
+   if(/^[0-2]-[0-7]$/.test(key)&&validRow(row))data[key]={stars:row.stars,best:row.best,clears:row.clears}
  }
- if(typeof local!=='object'||Array.isArray(local))local={};
- return local
+ return data
 }
+function mergeRecords(latest,base,local){
+ const next=cleanRecords(latest);
+ for(const [key,row] of Object.entries(local)){
+   const added=row.clears-(base[key]?.clears||0);
+   if(added<=0)continue;
+   const prior=next[key]||empty(),survival=missions[Number(key.split('-')[1])].kind==='survive';
+   next[key]={stars:Math.max(row.stars,prior.stars),clears:Math.min(Number.MAX_SAFE_INTEGER,prior.clears+added),
+    best:!prior.clears?row.best:(survival?Math.max:Math.min)(row.best,prior.best)}
+ }
+ return next
+}
+const records=saveSlot(recordKey,cleanRecords,raw=>raw&&typeof raw==='object'&&!Array.isArray(raw),mergeRecords);
 export function missionRecords(difficulty){
- const data=read();
- return missions.map((def,i)=>{
-   const row=data[difficulty+'-'+i];
-   return row&&Number.isSafeInteger(row.stars)&&row.stars>=1&&row.stars<=3&&
-    Number.isFinite(row.best)&&row.best>=0&&Number.isSafeInteger(row.clears)&&row.clears>0?row:empty()
- })
+ const data=records.read();
+ return missions.map((_,i)=>data[difficulty+'-'+i]||empty())
 }
-export function localOnly(){return temporary}
+export const localOnly=records.temporary;
 export function starGoal(def){return def.kind==='survive'?def.par+'기 격파':def.par+'초 이내'}
 export function missionBest(def,best){return def.kind==='survive'?best+'기 격파':best.toFixed(1)+'초'}
 export function saveMission(job,difficulty,hp,max,kills){
  if(!job.win||job.report)return job.report;
- const {zone,def}=job,survival=def.kind==='survive',old=missionRecords(difficulty)[zone];
+ const {zone,def}=job,survival=def.kind==='survive',key=difficulty+'-'+zone;
+ const data=records.read(),old=data[key]||empty();
  const achieved=survival?kills>=def.par:job.elapsed<=def.par+1e-7;
  const armor=hp>=max*.5,stars=1+Number(achieved)+Number(armor);
  const score=survival?kills:job.elapsed;
  const best=old.clears?(survival?Math.max(score,old.best):Math.min(score,old.best)):score;
- const data=read();
- data[difficulty+'-'+zone]={stars:Math.max(old.stars,stars),clears:old.clears+1,best};
- if(!temporary){try{localStorage.setItem(recordKey,JSON.stringify(data))}catch{temporary=true}}
- return job.report={stars,achieved,armor,best,first:!old.clears,saved:!temporary}
+ data[key]={stars:Math.max(old.stars,stars),clears:Math.min(Number.MAX_SAFE_INTEGER,old.clears+1),best};
+ return job.report={stars,achieved,armor,best,first:!old.clears,saved:records.write(data)}
 }

@@ -151,3 +151,22 @@
   #installBanner{top:calc(100% + 52px);gap:6px;padding:6px}
   #installBanner div,#installBanner img{display:none}
 }
+
+/* Keep the installed version legible when a new build is waiting. */
+#releaseTag.available{background:#ffb575}
+#releaseTag.available:before{content:'';display:inline-block;width:.52em;height:.52em;background:currentColor;border-radius:50%;margin:0 .36em .08em 0}
+#guide #buildStatus:not([hidden]){
+ display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px var(--pad);
+ border-block:1px solid #7297aa30;background:#071521cc;color:#9be6f4;
+ font-size:clamp(12px,1.8vh,14px)
+}
+#buildStatus .cacheState{display:flex;align-items:center;gap:.7em;word-break:keep-all;line-height:1.42}
+#buildStatus i{display:block;height:7px;width:7px;border-radius:50%;background:currentColor;flex:none}
+#guide #buildStatus[data-state=ready]{color:#83ecd1}
+#guide #buildStatus:is([data-state=waiting],[data-state=warning]){color:#ffbf80}
+#buildStatus #updateReady{color:inherit}
+#buildStatus #checkUpdate{display:flex;align-items:center;justify-content:center;gap:.48em;flex:none;min-height:35px;padding:6px 12px;font-size:inherit;font-weight:750;color:#b0f3ff;background:#113147;border:1px solid #4f9db7;border-radius:3px}
+#checkUpdate svg{width:1.2em;height:1.2em;stroke:currentColor;fill:none;stroke-linejoin:round;stroke-linecap:round;stroke-width:2}
+#buildStatus #checkUpdate:disabled{opacity:.6}
+#buildStatus[data-state=waiting] #checkUpdate{background:#ffac63;border-color:#ffc188;color:#291605}
+#buildStatus #checkUpdate:enabled:is(:hover,:focus-visible){filter:brightness(1.24)}

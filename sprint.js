@@ -1,3 +1,4 @@
+import {saveSlot} from './save-store.js';
 import {SPAWN_RADIUS} from './field.js';
 import {hunterSpec} from './hunters.js';
 import {Vector3} from './three.module.js';
@@ -21,13 +22,15 @@ export function entryPoint(at,yaw,kills){
  }
  return {spec,point:best};
 }
+const runs=new Map();
+const validScore=row=>Number.isSafeInteger(row?.score)&&row.score>=0&&Number.isSafeInteger(row?.kills)&&row.kills>=0;
+const cleanScore=row=>validScore(row)?{score:row.score,kills:row.kills}:{score:0,kills:0};
+const beats=(a,b)=>a.kills>b.kills||a.kills===b.kills&&a.score>b.score;
 export function saveRun(pilot,level,score,kills){
  const key='rift-sprint-v1-'+pilot+'-'+level;
- let prior;
- try{prior=JSON.parse(localStorage.getItem(key))}catch{}
- if(!Number.isSafeInteger(prior?.score)||!Number.isSafeInteger(prior?.kills))prior={score:0,kills:0};
- const improved=kills>prior.kills||kills===prior.kills&&score>prior.score;
- const best=improved?{score,kills}:prior;
- if(improved)try{localStorage.setItem(key,JSON.stringify(best))}catch{}
- return {improved,best}
+ if(!runs.has(key))runs.set(key,saveSlot(key,cleanScore,validScore,
+   (latest,base,local)=>beats(local,latest)?local:latest));
+ const slot=runs.get(key),prior=slot.read(),run=cleanScore({score,kills});
+ const improved=beats(run,prior),best=improved?run:prior;
+ return {improved,best,saved:improved?slot.write(best):!slot.temporary()}
 }
