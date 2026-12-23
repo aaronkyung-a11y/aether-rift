@@ -1,3 +1,5 @@
+import {makeWorkshop} from './workshop.js';
+import {career,configure} from './career.js';
 import {TRAINING,drills} from './chain.js';
 import {audio} from './audio.js';
 import {enterField,exitField,measure,reverseField,fullWindow,toggleFullscreen} from './viewport.js';
@@ -35,17 +37,21 @@ const picks=[...document.querySelectorAll('.pick')], arts=[...document.querySele
 function select(i){
  if(demo.length)stopDemo();
  selected=(i+4)%4;
- const p=pilots[selected];
+ const base=pilots[selected],tuned=configure(base,selected,career().frames[selected]);
+ const p=region===-2?base:tuned;
+ $('workshopLevel').textContent='LV.'+tuned.level;
  picks.forEach((b,j)=>{b.classList.toggle('chosen',selected===j);b.setAttribute('aria-pressed',String(selected===j));arts[j].classList.toggle('active',selected===j)});
  $('call').textContent=p.id.toUpperCase();$('frameName').textContent=p.frame;$('role').textContent=p.role;
  $('powerName').textContent=p.special;$('cutin').className=p.id;$('hudPortrait').className='hud-portrait face '+p.id;$('hudName').textContent=p.id.toUpperCase();$('game').style.setProperty('--pilotTint',p.tint);
  $('crest').setAttribute('href','#crest-'+p.id);$('specialName').textContent=p.special;$('specialty').textContent=p.specialty;$('critStat').textContent='치명타 '+p.crit+'%';
+ if(p.alternate)$('specialty').textContent=p.gun+' 장착';
  $('signature').setAttribute('aria-label',p.name+' 전투 스킬 보기');
  $('signature').classList.toggle('newMove',p.id==='lyra');
  $('skillList').classList.toggle('newMove',p.id==='lyra');
  $('guidePilot').textContent=p.name;
  $('critHelp').textContent=p.name+' · 명중 시 '+p.crit+'% 확률로 치명타가 발생해 기본 피해의 2.6배를 줍니다.';
  p.skills.forEach((skill,j)=>{
+   if(!j)skill=p.gun;
    weapons[j].textContent=skill;
    skillViews[j].name.textContent=skill;
    skillViews[j].detail.textContent=p.moves[j];
@@ -166,7 +172,7 @@ $('mapView').onclick=e=>{if(e.target===$('mapView'))showMap(false)};
 const fields=regions.filter(node=>node!==timed);
 function chooseMap(node){
  const sprint=node===timed;
- region=sprint?-2:fields.indexOf(node)-1;
+ region=sprint?-2:fields.indexOf(node)-1;select(selected);
  $('mapChoice').textContent=node.querySelector('b').textContent;
  $('startLabel').textContent=sprint?'60초 격파전':'출격하기';
  $('start').setAttribute('aria-label',sprint?'60초 격파전 출격':'출격하기');
@@ -182,7 +188,7 @@ async function launch(training=false,drill=1){
  try{const mod=await preload();if(!mod)throw Error('3D initialization failed');await mod.ready;if(training==='impact')mod.startImpact(pilots[selected],selected);
  else if(training==='cover')mod.startCover(pilots[2]);
  else if(['range','sound','alert'].includes(training)){practiceAudioLabel();mod.startRange(pilots[2],training==='alert'?'alert':training==='sound')}
- else mod.start(pilots[selected],selected,difficulty,training===true?TRAINING:region,null,drill);
+ else mod.start(pilots[selected],selected,difficulty,training===true?TRAINING:region,null,drill,true);
  $('hint').textContent=''}catch(e){exitField();console.error(e);$('hint').textContent='불러오지 못했어요. 새로고침 후 다시 시도해 주세요.'}finally{loading=false;clearTimeout(timer);$('menu').inert=false;$('start').style.filter=''}
 }
 $('start').onclick=()=>launch();
@@ -208,6 +214,7 @@ $('trainLyra').onclick=()=>{
 };
 addEventListener('pointerdown',()=>{audio.start()},{capture:true,once:true});addEventListener('keydown',e=>{
  if($('menu').hidden||loading||!$('bay').hidden)return;audio.start();
+ if(!$('workshop').hidden){if(e.code==='Escape')bench.close();return}
  if(!$('mapView').hidden){if(e.code==='Escape')showMap(false);return}
  if(!$('guide').hidden){if(e.code==='Escape')guide(false);return}
  if(e.code==='ArrowLeft'||e.code==='ArrowRight'){
@@ -219,6 +226,9 @@ addEventListener('pointerdown',()=>{audio.start()},{capture:true,once:true});add
  if(e.code==='Enter'&&(document.activeElement===document.body||picks.includes(document.activeElement)||levels[difficulty]===document.activeElement)){e.preventDefault();launch()}
 });
 for(let i=0;i<36;i++){const el=document.createElement('i');el.style.cssText='left:'+Math.random()*100+'%;top:'+(53+Math.random()*56)+'%;--dur:'+(4+Math.random()*6)+'s;--wait:-'+Math.random()*9+'s';$('embers').append(el)}
+const bench=makeWorkshop($,pilots,select,()=>launch(),()=>audio.sfx('ui'));
+$('workshopOpen').onclick=()=>{if(!loading)bench.open(selected,region===-2)};
+window.addEventListener('rift-return',()=>select(selected));
 select(0);setTimeout(preload,220);
 
 async function openHangar(portrait=false,profile=false,walk=null,pose=false){
@@ -241,7 +251,11 @@ const viewRoute=/^#(pilot|frame|pose)(?:\/([a-z]+)(?:\/(side))?)?$/.exec(window.
 const playRoute=/^#play\/(lyra|kael|rhea|sol)(?:\/(district))?$/.exec(window.location?.hash||'');
 const sprintRoute=/^#sprint(?:\/(lyra|kael|rhea|sol))?$/.exec(window.location?.hash||'');
 const switchRoute=window.location?.hash==='#training/lyra/switch';
-if(switchRoute||window.location?.hash==='#training/lyra'){
+const benchRoute=/^#workshop(?:\/(lyra|kael|rhea|sol))?$/.exec(window.location?.hash||'');
+if(benchRoute){
+ if(benchRoute[1])select(pilots.findIndex(p=>p.id===benchRoute[1]));
+ bench.open(selected,false)
+}else if(switchRoute||window.location?.hash==='#training/lyra'){
  if(switchRoute)$('trainLyra').textContent='4단계 바로 연습';
  select(0);guide(true,$('help'))
 }else if(['#range','#sound','#alert','#cover'].includes(window.location?.hash)){

@@ -1,5 +1,7 @@
-import {throat,eyeHeight,crownRise} from './anatomy.js';
+import {plantGait} from './gait.js';
+import {throat,eyeHeight,crownRise,recut} from './anatomy.js';
 // All motion is sampled from the playback clock. Long frames and skipping use the same poses.
+export const TOUCHDOWN=5.9;
 const mounts=new WeakMap();
 const {PI,sin,cos}=Math;
 const sat=x=>Math.max(0,Math.min(1,x));
@@ -44,13 +46,17 @@ function dock(hero,t,index){
  }
  const hand=index===1||index===2?-1:1;
  for(const {p,start,stop,s,arc,approach,thigh,x,y,z,rz} of plates){
-   const f=shot(t,start,stop),snap=1-ease(Math.pow(f,1.68)),swing=sin(PI*f);
-   const offset=snap*approach,side=s||hand;
+   // Seek the socket, square the plate, then drive the last few cm in
+   // along the rail. Both the arc and the rotation stop before the latch.
+   const f=shot(t,start,stop),align=smooth(f,0,.84);
+   const swing=sin(PI*align),seat=1-smooth(f,.84,1);
+   const offset=approach*(.961*(1-align)+.039*seat),side=s||hand;
    // The thigh plates approach from underneath the pilot's spreading arms.
    const under=thigh?.97*(1-smooth(t,1.36,stop)):0;
    p.visible=f>0;
    p.position.set(x*offset+side*arc*swing*.42,y*offset+arc*swing-under,z*offset+side*hand*.32*swing);
-   p.rotation.set(-.34*offset+arc*swing*.37,side*(.98*offset-.36*swing),rz*offset+side*.22*swing);
+   const tilt=approach*(1-align);
+   p.rotation.set(-.34*tilt+arc*swing*.37,side*(.98*tilt-.36*swing),rz*tilt+side*.22*swing);
  }
 }
 
@@ -75,11 +81,11 @@ function seatPilot(T,hero,body,t,index){
  let entry=pilotLiners.get(mesh);
  if(!entry){
    const full=mesh.geometry,panels=full.userData.suitPanels;
-   const core=[],lower=[],helmet=[],arms=[[],[]];
+   const core=[],lower=[],helmet=[],arms=[[],[]],sleeves=[[],[]];
    for(let j=0;j<panels.length;j++){
      const [region,start]=panels[j],end=panels[j+1]?.[1]??full.attributes.position.count;
      const slot=/^(boot|shin|thigh)/.test(region)?lower:region==='helmet'?helmet:
-       /^(arm|sleeve|hand)/.test(region)?arms[region.endsWith('-1')?0:1]:core;
+       /^(arm|sleeve|hand)/.test(region)?(region.startsWith('arm')?arms:sleeves)[region.endsWith('-1')?0:1]:core;
      for(let i=start;i<end;i++)slot.push(i);
    }
    function liner(ids){
@@ -87,20 +93,26 @@ function seatPilot(T,hero,body,t,index){
      for(const [id,value] of Object.entries(full.attributes))g.setAttribute(id,value);
      g.setIndex(ids);return g
    }
-   function hinge(ids,x,y,z){
+   function hinge(ids,pivot,parent=mesh){
      const piece=new T.Mesh(liner(ids),mesh.material);
      piece.castShadow=mesh.castShadow;piece.receiveShadow=mesh.receiveShadow;
-     mesh.add(piece);
-     const pivot=new T.Vector3(x,y,z);
-     return (enabled,rx,ry,rz)=>{
+     parent.add(piece);
+     const set=(enabled,rx,ry,rz)=>{
        piece.visible=enabled;if(!enabled)return;
        piece.rotation.set(rx,ry,rz,'YXZ');
        piece.position.copy(pivot).applyQuaternion(piece.quaternion).negate().add(pivot);
      };
+     return {piece,set}
    }
    const span=(index===0||index===2)?.446:.503;
    entry={full,suit:liner(lower.concat(core)),upper:liner(core),helmet:liner(helmet),
-     nod:hinge(helmet,0,throat,0),reach:arms.map((ids,i)=>hinge(ids,(i?span:-span)*1.035,4.125,0))};
+     nod:hinge(helmet,new T.Vector3(0,throat,0)).set,
+     reach:arms.map((ids,i)=>{
+       const s=i?1:-1;
+       const arm=hinge(ids,recut('arm',new T.Vector3(s*span,3.111,0),index));
+       const fore=hinge(sleeves[i],recut('sleeve',new T.Vector3(s*(span+.193),2.538,.019),index),arm.piece);
+       return {shoulder:arm.set,elbow:fore.set}
+     })};
    pilotLiners.set(mesh,entry);
  }
  mesh.geometry=t<1.65?entry.suit:t<3.06?entry.upper:t<3.576?entry.helmet:entry.full;
@@ -110,7 +122,12 @@ function seatPilot(T,hero,body,t,index){
    hand*(.28*(1-eyes)-.12*brace),-.04*hand*(1-eyes));
  for(let i=0;i<2;i++){
    const side=i?1:-1,raise=smooth(t,.62+i*.078,1.39)*(1-smooth(t,1.87,2.56));
-   entry.reach[i](t<3.06,-(side===hand?.46:.24)*raise,side*.09*raise,side*.27*raise);
+   // Draw the dominant hand in first. The elbow trails the shoulder
+   // during extension and straightens before the vambrace closes.
+   const lead=side===hand,fold=smooth(t,lead?.34:.52,1.03)*(1-smooth(t,1.63,2.34));
+   const catchUp=smooth(t,1.72,2.19)*(1-smooth(t,2.42,2.94));
+   entry.reach[i].shoulder(t<3.06,-(lead?.33:.18)*raise,side*.09*raise,side*(.27*raise+.18*catchUp));
+   entry.reach[i].elbow(t<3.06,-(lead?.92:.49)*fold,-side*.23*fold,-side*.26*fold);
  }
  if(t>=3.06&&t<3.576){
    // Match the two helmet hinges during the nod. The inner helmet recesses
@@ -139,21 +156,32 @@ const poses=[
   arms:[[-.16,-.29,-1.17,-.43,-.21],[.05,.2,.87,.12,.31]],
   legs:[[-.16,-.21,.39],[-.63,.08,.95]]}
 ];
+// Pitch, shoulder roll and elbow flexion in the four neutral grips.
+const grips=[[-.23,.14,-.16],[-.23,.161,-.11],[-.25,.18,.21],[-.17,.21,-.18]];
+const planted={weight:0,feet:[0,1].map(()=>({goal:{x:0,y:0,z:0},pitch:0,yaw:0}))};
 function articulate(hero,index,t){
  const u=hero.userData,pose=poses[index],end=t>=6.2;
- const hold=1-smooth(t,5.42,6.16),open=smooth(t,4.29,4.91)*hold;
+ const hold=1-smooth(t,5.27,TOUCHDOWN),open=smooth(t,4.29,4.91)*hold;
  const wind=smooth(t,3.66,4.24)*(1-smooth(t,4.38,4.91));
  const ready=smooth(t,2.94,3.38)*hold;
- const flight=smooth(t,5.35,5.86)*(1-smooth(t,5.96,6.2));
+ const flight=smooth(t,5.21,5.59)*(1-smooth(t,5.66,6.12));
+ const gear=smooth(t,5.58,TOUCHDOWN),grip=smooth(t,5.62,6.2);
+ // Catch the fall through the suspension. A heavier chassis sinks farther
+ // and extends later. Keep each foot on its contact point throughout.
+ const mass=[.83,1,.75,.92][index],low=TOUCHDOWN+.11*mass;
+ const impact=shot(t,TOUCHDOWN,low);
+ const release=smooth(t,low,6.2);
+ const load=mass*(1-(1-impact)**2)*(1-release);
+ const follow=smooth(t,TOUCHDOWN,6.055)*(1-smooth(t,6.055,6.2));
  const lift=smooth(t,3.68,4.67)*hold,stance=t>=5.54?0:sin(PI*shot(t,4.45,5.54));
  const hit=recoil(t,1.65)+recoil(t,2.4)+recoil(t,3.1)+recoil(t,3.65);
  const kick=end?0:hit;
  const turn=pose.torso[1],nod=pose.head[0];
  u.body.rotation.set(0,0,0);
- u.body.position.y=-.086*kick+.033*sin(t*11)*open;
- u.torso.rotation.set(.15*kick+.25*wind+pose.torso[0]*open+.28*flight,
+ u.body.position.y=-.086*kick+.033*sin(t*11)*open-.041*gear-.38*load;
+ u.torso.rotation.set(.15*kick+.25*wind+pose.torso[0]*open+.28*flight+.29*load,
                       -turn*wind+turn*open,pose.torso[2]*open);
- u.neck.rotation.set(.13*smooth(t,3.16,3.53)*(1-smooth(t,3.64,3.89))+.19*wind+nod*open-.18*flight,
+ u.neck.rotation.set(.13*smooth(t,3.16,3.53)*(1-smooth(t,3.64,3.89))+.19*wind+nod*open-.18*flight-.18*load+.11*follow,
                      pose.head[1]*open+.28*turn*wind,pose.head[2]*open);
  for(let i=0;i<2;i++){
    const s=i?1:-1,a=u.arms[i],el=a.userData.elbow,h=u.legs[i],k=h.userData.knee;
@@ -162,9 +190,10 @@ function articulate(hero,index,t){
    const launch=!end&&index===2?(i?recoil(t,4.89):recoil(t,4.77)):0;
    const trail=flight*(i?.43:-.21),rest=ready-open;
    // Fold the hands towards the core, break out in opposite arcs, then trail in flight.
-   a.rotation.set(-wind*bend+ax*open+trail-.18*kick+.14*launch,
-       ay*open-s*.34*wind,az*open+s*(.145*rest+.18*flight-.28*wind));
-   el.rotation.set(ex*open-wind*(index===2?-.28:.64)+.09*flight-.28*launch,
+   const [pitch,roll,bendAtRest]=grips[index];
+   a.rotation.set(-wind*bend+ax*open+trail-.18*kick+.14*launch+pitch*grip-.34*follow,
+       ay*open-s*.34*wind,az*open+s*(.145*rest+.18*flight-.28*wind+roll*grip+.21*load));
+   el.rotation.set(ex*open-wind*(index===2?-.28:.64)+.09*flight-.28*launch+bendAtRest*grip-.18*follow,
                    ey*open-s*.35*wind,0);
    h.rotation.set(hx*open-s*.16*wind+flight*(i?.25:-.43),0,hz*open+s*(.11*flight+.08*wind));
    k.rotation.set(kx*open+.31*wind+flight*(i?.32:.81),0,0);
@@ -176,21 +205,24 @@ function articulate(hero,index,t){
      wing.rotation.y+=s*(i?.26:.59)*tuck;
      wing.rotation.z-=s*(i?.15:.18)*tuck;
    }
-   jet.visible=t>3.88&&t<6.155;
-   jet.scale.y=1+.64*lift+.99*flight+.18*sin(53*t)*lift;
+   if(index===1||index===3)wing.rotation.z+=s*grip*(.12+(index===3?.08*sin(.63*s):0));
+   wing.rotation.x+=.19*follow;
+   jet.visible=t>3.88&&t<TOUCHDOWN;
+   jet.scale.y=(1+.64*lift+.99*flight+.18*sin(53*t)*lift)*(1-smooth(t,5.73,TOUCHDOWN));
  }
+ plantGait(u,planted,gear,true);
  u.bladeFx.visible=false;
  if(u.bladeR)u.bladeR.visible=false;
 }
 
 // Track in pilot coordinates so that an orbit and a changing center of mass
 // can be composed without accumulating camera transforms from earlier frames.
-export function choreography(T,camera,hero,body,index,t,dt){
+export function choreography(T,camera,hero,body,index,t){
  t=Math.max(0,Math.min(t,6.2));
  const tall=camera.aspect<.92,side=index===0||index===3?1:-1;
  const fly=smooth(t,3.64,4.78),launch=smooth(t,4.43,4.8);
- const cross=smooth(t,5.22,6.17);
- const drop=shot(t,5.49,6.2),fall=drop*drop;
+ const cross=smooth(t,5.03,6.06);
+ const drop=shot(t,5.27,TOUCHDOWN),fall=drop*drop;
  const rise=[1.07,.63,.91,1.36][index];
  const altitude=(1.53+.18*sin(t*3.2)+fly*rise+.34*launch)*(1-fall);
  const spin=t>=4.84?0:side*(.58*(1-smooth(t,.32,1.34))-.17*sin(PI*shot(t,1.33,3.6))+
@@ -264,8 +296,8 @@ export function choreography(T,camera,hero,body,index,t,dt){
  }else{
    // Rail the camera past the deployed silhouette, then land behind the unit.
    const reveal=1-(1-shot(t,4.52,4.99))**3;
-   const pan=smooth(t,4.52,5.29),phase=shot(t,5.22,6.17);
-   const sweep=ease(phase),arrive=smooth(t,5.53,6.2);
+   const pan=smooth(t,4.52,5.19);
+   const sweep=cross,arrive=smooth(t,5.48,6.06);
    const bearing=[.3,-.47,.30,-.35][index];
    // End the orbit on the actual sightline of the shoulder camera.
    // Blend the focus, not the eye, so that the lens remains outside the rig.
@@ -276,7 +308,7 @@ export function choreography(T,camera,hero,body,index,t,dt){
    const pitch=mix(-.35+.22*pan,tilt,cross);
    const dist=mix(6.12+[4.13,3.91,3.96,4.35][index]*reveal,boom,cross);
    lens(aimX*arrive,mix(mix(chest-.09,head*.59,reveal),aimY,arrive),.11*(1-arrive),arc,pitch,dist,
-         42+4*reveal+(tall?13:8)*cross,side*(-.14+.22*pan-.17*sin(phase*PI))*(1-arrive),
+         42+4*reveal+(tall?13:8)*cross,side*(-.14+.22*pan-.17*sin(sweep*PI))*(1-arrive),
          mix(.84,.74,cross)*(1-arrive));
  }
  camera.updateProjectionMatrix();

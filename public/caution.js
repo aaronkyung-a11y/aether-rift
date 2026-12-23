@@ -19,7 +19,8 @@ export function cautionPanel($){
  function show(event,player,camera,drill=false){
    if(!event){hide();return}
    const {source,kind,remaining,duration}=event;
-   const local=kind==='lava'||kind==='storm',jump=kind==='shock';
+   const pattern=kind==='signature'?event.owner?.pattern:null;
+   const local=kind==='lava'||kind==='storm',jump=kind==='shock'||pattern?.action==='상승';
    const {angle,label}=bearingOf(source,player,camera);
    if(panel.hidden){
      panel.hidden=false;
@@ -29,8 +30,8 @@ export function cautionPanel($){
    panel.classList.toggle('rise',jump);
    needle.hidden=local;
    if(!local)needle.style.transform='rotate('+angle.toFixed(3)+'rad)';
-   set('threatType',(local?'지면':label)+(event.owner?.second?' 2차 ':' ')+names[kind]);
-   set('threatAction',jump?'상승':local?'이탈':'회피');
+   set('threatType',pattern?pattern.name:(local?'지면':label)+(event.owner?.second?' 2차 ':' ')+names[kind]);
+   set('threatAction',pattern?pattern.action:jump?'상승':local?'이탈':'회피');
    set('threatClock',(Math.ceil(remaining*10)/10).toFixed(1)+'초');
    progress.style.transform='scaleX('+Math.min(1,Math.max(0,remaining/duration)).toFixed(3)+')'
  }
