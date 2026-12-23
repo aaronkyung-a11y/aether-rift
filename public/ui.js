@@ -212,13 +212,13 @@ addEventListener('pointerdown',()=>{audio.start()},{capture:true,once:true});add
 for(let i=0;i<36;i++){const el=document.createElement('i');el.style.cssText='left:'+Math.random()*100+'%;top:'+(53+Math.random()*56)+'%;--dur:'+(4+Math.random()*6)+'s;--wait:-'+Math.random()*9+'s';$('embers').append(el)}
 select(0);setTimeout(preload,220);
 
-async function openHangar(portrait=false,profile=false,walk=null){
+async function openHangar(portrait=false,profile=false,walk=null,pose=false){
  if(!$('bay').hidden||$('menu').hidden)return;
  if(loading)return;
  stopDemo();loading=true;$('menu').inert=true;
  try{
    showroom??=(await import('./bay.js')).makeBay(pilots,select,launch,stopDemo);
-   showroom.open(selected,portrait,profile,walk)
+   showroom.open(selected,portrait,profile,walk,pose)
  }catch(error){
    $('menu').inert=false;$('bay').hidden=true;
    $('hint').textContent='격납고를 열지 못했어요. 다시 시도해 주세요.';console.error(error)
@@ -226,8 +226,9 @@ async function openHangar(portrait=false,profile=false,walk=null){
 }
 
 $('bayOpen').onclick=()=>{audio.sfx('ui');openHangar()};
+$('poseOpen').onclick=()=>{if(!loading){guide(false);openHangar(false,false,null,true)}};
 const walkRoute=/^#walk\/(lyra|kael|rhea|sol)\/(left|right|forward|back)$/.exec(window.location?.hash||'');
-const viewRoute=/^#(pilot|frame)(?:\/([a-z]+)(?:\/(side))?)?$/.exec(window.location?.hash||'');
+const viewRoute=/^#(pilot|frame|pose)(?:\/([a-z]+)(?:\/(side))?)?$/.exec(window.location?.hash||'');
 const playRoute=/^#play\/(lyra|kael|rhea|sol)(?:\/(district))?$/.exec(window.location?.hash||'');
 const sprintRoute=/^#sprint(?:\/(lyra|kael|rhea|sol))?$/.exec(window.location?.hash||'');
 const switchRoute=window.location?.hash==='#training/lyra/switch';
@@ -253,7 +254,7 @@ else if(walkRoute){
 }else if(viewRoute){
  const match=pilots.findIndex(p=>p.id===viewRoute[2]);
  if(match>=0)select(match);
- openHangar(viewRoute[1]==='pilot',viewRoute[3]==='side')
+ openHangar(viewRoute[1]==='pilot',viewRoute[3]==='side',null,viewRoute[1]==='pose')
 }
 
 // Do not start network activity until an explicit create/join gesture.

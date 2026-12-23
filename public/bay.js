@@ -1,4 +1,5 @@
 import * as T from './three.module.js';
+import {poseView} from './pose-view.js';
 import {createMech} from './mech.js';
 import {combatMotion,strike,groundEvents} from './combat-motion.js';
 const gaze=[[.015,.16,.045],[.02,.17,.035],[.039,.16,.055],[-.021,.14,.03]];
@@ -99,8 +100,11 @@ export function makeBay(pilots,choose,launch,stopDemo){
 
  }
  function model(){
-   stopWalk();
-   walkButton.hidden=person;
+   stopWalk();stopPose();
+   walkButton.hidden=person||posing;
+   upper.hidden=deck.hidden=!posing;
+   $('bayHear').hidden=posing;
+   panel.classList.toggle('posing',posing);
    const id=selected+(person?4:0),spec=pilots[selected];
    if(!instances.has(id)){
      const g=person?createPilot(T,selected):createMech(spec.type);
@@ -151,13 +155,71 @@ export function makeBay(pilots,choose,launch,stopDemo){
    $('bayName').textContent=person?spec.name:spec.frame;
    $('bayRole').textContent=person?spec.frame+'　/　'+spec.role:spec.name+'　/　'+spec.role;
    $('baySerial').textContent=(person?'PILOT':'FRAME')+'　0'+(selected+1);
-   tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===+person)));
+   tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===(posing?2:+person))));
    picks.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selected)));
-   reset()
+   reset();
+   if(posing)startPose();else if(ctx)resize()
  }
  // Audition on a separate rig, sharing the display model's geometry and
  // materials. Cancelling mid-recoil leaves its exact pose and camera intact.
  let preview,flash,walk;
+ // Pose playback owns its skeleton, never the display pose or the next sortie.
+ // The mesh buffers already uploaded for this pilot can stay on the GPU.
+ const deck=$('poseDeck'),play=$('posePlay'),slow=$('poseSlow'),upper=$('poseZoom');
+ const bar=$('poseProgress'),label=$('poseStage'),clock=$('poseTime');
+ let posing=false,motion,paired,paused=reduced,half=true,lastPose=0;
+ function stopPose(){
+   if(!motion)return;
+   flash.removeFromParent();paired.removeFromParent();
+   motion.rig.removeFromParent();motion=null
+ }
+ function startPose(){
+   const rig=createMech(unit.userData.type),meshes=[];
+   unit.traverse(n=>{if(n.isMesh)meshes.push(n)});
+   let i=0;
+   rig.traverse(n=>{
+     if(!n.isMesh)return;
+     const source=meshes[i++];
+     n.geometry=source.geometry;n.material=source.material
+   });
+   rig.userData.assemble(1);
+   base.remove(unit);base.add(rig);
+   flash??=makeFlash();paired??=flash.clone();
+   motion={rig,view:poseView(rig,selected,pilots[selected].interval)};
+   if(paused)motion.view.capture();
+   else motion.view.advance(.16);
+   updatePlay();
+   if(ctx)resize()
+ }
+ function updatePlay(){
+   play.textContent=paused?'재생':'일시 정지';
+   slow.setAttribute('aria-pressed',String(half));
+   if(ctx)resize();
+   lastPose=0;trigger()
+ }
+ function stepPose(now){
+   const {rig,view}=motion,u=rig.userData;
+   if(!paused&&lastPose)view.advance(clamp((now-lastPose)/1000,0,.16)*(half?.5:1));
+   lastPose=now;
+   if(label.textContent!==view.label)label.textContent=view.label;
+   const value=Math.floor(view.phase*100)+'%';
+   if(clock.textContent!==value)clock.textContent=value;
+   bar.style.transform='scaleX('+view.phase+')';
+   const f=view.flash;
+   flash.visible=f>0;paired.visible=f>0&&selected===3;
+   if(flash.visible){
+     const node=selected===3?u.podR:view.side<0?u.muzzleL:u.muzzle;
+     if(node!==flash.parent)node.add(flash);
+     if(paired.visible&&paired.parent!==u.podL)u.podL.add(paired);
+     flash.scale.setScalar((.6+.4*f)*(selected===1?1.65:1));paired.scale.copy(flash.scale);
+     flash.children[0].material.opacity=.92*f;flash.children[1].material.opacity=.66*f
+   }
+ }
+ play.onclick=()=>{paused=!paused;updatePlay()};
+ slow.onclick=()=>{half=!half;updatePlay()};
+ $('poseCatch').onclick=()=>{motion.view.capture();paused=true;updatePlay()};
+ upper.onclick=()=>{zoom(scale>1.3?1:1.94)};
+
  // Use the combat skeleton on a tracking turntable, isolated from the
  // static stance and the firing preview. Keep movement in rig-local space.
  const directions={left:[1,0],right:[-1,0],forward:[0,1],back:[0,-1]};
@@ -239,7 +301,7 @@ export function makeBay(pilots,choose,launch,stopDemo){
    return glow
  }
  function startPreview(cues){
-   if(panel.hidden||person||selected!==2||reduced)return;
+   if(panel.hidden||person||posing||selected!==2||reduced)return;
    const rig=createMech(unit.userData.type),rest=[],joints=[];
    unit.traverse(n=>rest.push(n));
    let i=0;
@@ -297,9 +359,10 @@ export function makeBay(pilots,choose,launch,stopDemo){
  function reset(){
    if(walk)walk.angle=null;
    tilt=person?.078:-.069;rot=person?-.456:[-.315,-.195,-.383,-.423][selected];
+   if(posing){rot=[-.89,-.82,-.84,-.72][selected];tilt=.027}
    framing.hidden=!person;
    zoom(person?4.85:1);
-   enter=reduced?0:performance.now();trigger()
+   enter=reduced||posing?0:performance.now();trigger()
  }
  function compare(){
    const part=person&&width>=1.15*height?clamp((scale-1.54)/.74,0,1):0;
@@ -319,7 +382,7 @@ export function makeBay(pilots,choose,launch,stopDemo){
    if(panel.hidden)return;
    const {w,h}=measure();width=w;height=h;
    panel.classList.toggle("tight",w<656||w/h<1.48||h<343);
-   const ratio=Math.min(2.5,Math.max(2,window.devicePixelRatio||1),Math.sqrt((renderer?3.35e6:(preview||walk)?560000:2.35e6)/(w*h)));
+   const ratio=Math.min(2.5,Math.max(2,window.devicePixelRatio||1),Math.sqrt((renderer?3.35e6:(preview||walk||posing&&!paused)?560000:2.35e6)/(w*h)));
    compare();
    if(renderer)renderer.setSize(w*ratio,h*ratio,false);
    else{canvas.width=w*ratio;canvas.height=h*ratio}
@@ -345,23 +408,29 @@ export function makeBay(pilots,choose,launch,stopDemo){
    if(walk)stepWalk(now);
    base.rotation.y=rot-.51*phase**3;
    if(preview)firePreview();
+   if(motion)stepPose(now);
    base.updateMatrixWorld(true);
    const toe=centroid.set(0,0,0).project(camera);
    foot.style.cssText='left:'+stageX*100+'%;top:'+(1-toe.y)*50+'%;width:'+height*.42*scale+'px;height:'+height*.078*scale+'px';
    if(renderer)renderer.render(stage,camera);
    else{ctx.clearRect(0,0,canvas.width,canvas.height);paintModels(ctx,camera,T,[base],3)}
-   if(phase>0||preview||walk)trigger()
+   if(phase>0||preview||walk||(motion&&!paused))trigger()
  }
  function zoom(z){
    enter=0;scale=clamp(z,1,6.4);
    aim=person?.5+.379*clamp((scale-1)/2.4,0,1)+.034*clamp((scale-4)/2.4,0,1):
      .50+Math.min(1,(scale-1)/2.25)*.298;
+   if(posing){
+     upper.textContent=scale>1.3?'전신':'상체';
+     upper.setAttribute('aria-pressed',String(scale>1.3));
+     aim=.5+.18*clamp((scale-1)/.94,0,1)
+   }
    framing.textContent=scale>=2?'전신':'헬멧';
    compare();trigger()
  }
  function change(i){stopDemo();selected=(i+4)%4;choose(selected);audio.sfx('ui');model()}
  function close(){
-   stopDemo();stopWalk();
+   stopDemo();stopWalk();stopPose();
    if(request)cancelAnimationFrame(request);request=0;
    pointers.clear();panel.hidden=true;$('menu').inert=false;
    if(renderer)renderer.setSize(2,2,false);else canvas.width=canvas.height=2;
@@ -374,7 +443,7 @@ export function makeBay(pilots,choose,launch,stopDemo){
  });
  $('bayClose').onclick=()=>{close();audio.sfx('ui')};
  $('bayStart').onclick=()=>{close();launch()};
- tabs.forEach((b,i)=>b.onclick=()=>{stopDemo();person=!!i;audio.sfx('ui');model()});
+ tabs.forEach((b,i)=>b.onclick=()=>{stopDemo();person=i===1;posing=i===2;audio.sfx('ui');model()});
  framing.onclick=()=>{tilt=scale>=2?.018:.078;zoom(scale>=2?1:4.85)};
  $('bayZoom').onclick=()=>zoom(scale*1.5);$('bayReduce').onclick=()=>zoom(scale/1.5);$('bayReset').onclick=reset;
  const separation=()=>{const [a,b]=pointers.values();return Math.max(2,Math.hypot(a.x-b.x,a.y-b.y))};
@@ -411,7 +480,8 @@ export function makeBay(pilots,choose,launch,stopDemo){
  };
  window.addEventListener('resize',resize);
 
- return {startPreview,stopPreview,stopWalk,open(i,portrait=false,profile=false,move=null){
+ return {startPreview,stopPreview,stopWalk,open(i,portrait=false,profile=false,move=null,pose=false){
+   posing=pose;paused=reduced;half=true;
    panel.hidden=false;selected=i;person=portrait;resize();model();
    if(move)walkView(move);
    if(person&&profile){rot=-1.384;tilt=.078;enter=0;trigger()}

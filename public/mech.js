@@ -3,6 +3,7 @@ import {longsword} from './longsword.js';
 import {livery} from './court10.js';
 import {salet10} from './salet10.js';
 import {cuirass10} from './cuirass10.js';
+import {jointHardware} from './joint-hardware.js';
 import {greaves10} from './greaves10.js';
 import {regalia10,drape10} from './regalia10.js';
 import {customArms} from './custom-arms.js';
@@ -686,7 +687,6 @@ function assembleFrame(type,bossStyle){
        joint(hand,outlet,0,-.023,.427);
      }else{
        // Back-swept, permanently lit energy edges leave the grip free to extend a strike.
-       const glowEdge=glow(ace?0xff398f:0xffcd79,1.51);
        pin(hand,B,0,-.023,.01,.165,.708,.165,halfPi);
        pin(hand,A,0,-.023,.31,.232,.129,.232,halfPi);
        pin(hand,L,0,-.023,.389,.128,.039,.128,halfPi);
@@ -775,7 +775,7 @@ function assembleFrame(type,bossStyle){
      }
    }
    drive(f);if(type===0)longsword(f);else customArms(f);
-   cuirass10(f);salet10(f);greaves10(f);
+   cuirass10(f);salet10(f);greaves10(f);jointHardware(f);
  }
  for(const [parent,data] of buffers){
    const origin=hardpoints.get(parent);
