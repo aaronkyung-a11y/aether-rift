@@ -25,7 +25,15 @@ export const weapons=[
 ];
 const whole=(n,max)=>Number.isSafeInteger(n)&&n>=0?Math.min(n,max):0;
 const isPart=id=>Number.isInteger(id)&&id>=0&&id<parts.length;
-const levelOf=xp=>levels.filter(min=>min<=xp).length;
+export const levelOf=xp=>levels.filter(min=>min<=xp).length;
+// Use the same pre-award levels in the workshop and at each solo clear.
+// The equipped frame's live combat stats stay fixed throughout a sortie.
+export const bonusPerLevel=20;
+export function catchUp(frames,id){
+ const highest=levelOf(Math.max(...frames.map(f=>f.xp)));
+ const gap=highest-levelOf(frames[id].xp);
+ return {gap,percent:gap*bonusPerLevel}
+}
 function sanitize(raw){
  const owned=parts.map((part,id)=>!part.cost||raw?.owned?.[id]===true);
  const frames=weapons.map((_,i)=>{
@@ -82,19 +90,22 @@ export function payout(boss,difficulty){
 export function beginSortie(spec,id,map,duel,difficulty){
  if(duel||!Number.isInteger(map)||map< -1||map>7)return null;
  const pilot=configure(spec,id,career().frames[id]);
- const ledger={base:spec,pilot,level:pilot.level,xp:0,credits:0,bosses:0,last:0};
+ const ledger={base:spec,pilot,level:pilot.level,xp:0,bonus:0,credits:0,bosses:0,last:0};
  ledger.clear=(round,boss)=>{
    if(!Number.isInteger(round)||round<=ledger.last||round>(map===-1?12:3))return null;
    const data=career(),frame=data.frames[id],reward=payout(boss,difficulty);
    ledger.last=round;
-   const xp=Math.min(reward.xp,levels.at(-1)-frame.xp);
-   frame.xp+=xp;ledger.xp+=xp;
+   const remaining=levels.at(-1)-frame.xp,base=Math.min(reward.xp,remaining);
+   const {percent}=catchUp(data.frames,id);
+   const bonus=Math.min(remaining-base,Math.round(reward.xp*percent/100));
+   const xp=base+bonus;
+   frame.xp+=xp;ledger.xp+=xp;ledger.bonus+=bonus;
    data.credits+=reward.credits;ledger.credits+=reward.credits;
    if(boss)ledger.bosses++;
    const before=ledger.level;
    ledger.level=levelOf(frame.xp);
    const saved=write(data);
-   return {xp,credits:reward.credits,saved,up:ledger.level>before}
+   return {xp,bonus,credits:reward.credits,saved,up:ledger.level>before}
  };
  return ledger
 }

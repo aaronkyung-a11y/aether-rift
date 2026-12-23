@@ -39,10 +39,14 @@
 .benchRank span,#benchCash{color:#96f6ff;font-size:var(--tiny);font-weight:bold}
 .benchTrack{height:clamp(3px,.8cqh,7px);background:#a0b4cc45}
 #benchGauge{height:100%;background:var(--accent)}
-#benchRoster{display:grid;grid-template-columns:repeat(4,1fr);gap:3%;margin:10% 0 0}
+.benchGrowth{display:flex;justify-content:space-between;align-items:baseline;gap:.35em;margin:.7em 0 1.35em;font-size:var(--tiny);color:#bfd1e1;word-break:keep-all}
+.benchGrowth strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.benchGrowth.boosted strong,#benchRoster .boosted b{color:#83f6fa}
+#benchRoster{display:grid;grid-template-columns:repeat(4,1fr);gap:3%}
 #benchRoster button{position:relative;height:min(13cqh,6.3cqw);padding:0;overflow:hidden;transform:skewX(-6deg);border:1px solid #91a6ba8c;background:#0b131e}
 #benchRoster i{position:absolute;inset:0 -11%;transform:skewX(6deg);filter:grayscale(.3) brightness(.74)}
 #benchRoster span{position:absolute;inset:auto 0 0;padding:13% 0 5%;background:linear-gradient(transparent,#030a16f2);font-size:var(--tiny);font-weight:bold}
+#benchRoster b{position:absolute;left:0;top:0;padding:.15em .45em .12em .3em;color:#fff;background:#04101ce8;clip-path:polygon(0 0,100% 0,calc(100% - .28em) 100%,0 100%);font:italic 900 var(--tiny)/1 Ar,sans-serif}
 #benchRoster [aria-pressed=true]{outline:2px solid var(--accent);outline-offset:1px;border-color:#101822}
 #benchRoster [aria-pressed=true] i{filter:none}
 .benchLoad{

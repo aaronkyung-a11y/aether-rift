@@ -1,3 +1,6 @@
+import {newMission,bindTarget,missionStatus,advanceMission,saveMission,starGoal,missionBest} from './missions.js';
+import {drawBeacons} from './beacons.js';
+import {duelSpec,duelPower} from './duel-rules.js';
 import {beginSortie,payout} from './career.js';
 import {bound,DECK_RADIUS,ENEMY_RADIUS,SPAWN_RADIUS,SHOT_REACH} from './field.js';
 import {TRAINING,CHAIN_WINDOW,FINISH_COLOR,drills,resetChain,beginLink,connect,expireCut,showLinks,trainingGoal} from './chain.js';
@@ -302,14 +305,15 @@ function pulse(a,b=0){
 function project(pt,w=overlay.width,h=overlay.height){const q=pt.clone().project(camera);if(q.z>1||q.z< -1)return null;return {x:(1+q.x)*w/2,y:(1-q.y)*h/2,z:q.z}}
 function active(){return mode==='range'?practice.running:mode==='impact'?showcase.running:mode==='fight'||mode==='sync'||mode==='ending'}
 function schedule(){if(!scheduled){lastTick=performance.now();scheduled=true;requestAnimationFrame(frame)}}
-export function start(spec,id,level=1,map=-1,link=null,from=1,careerEnabled=false){
+export function start(spec,id,level=1,map=-1,link=null,from=1,careerEnabled=false,special=false){
  duel=link?makeDuel(link):null;
- if(duel)spec={...spec,hp:spec.hp*6};
+ if(duel){spec=duelSpec(spec);spec.hp*=6;duel.rival=duelSpec(duel.rival);level=1}
  $('restart').hidden=!!duel;
  $('pause').textContent=duel?'☰':'Ⅱ';
  $('pause').setAttribute?.('aria-label',duel?'대전 메뉴':'일시 정지');
  trip=(map===TRAINING&&(duel||id!==0))||(map===COVER&&(duel||id!==2))?-1:map;
- operation=makeOperation(trip===TRAINING||trip===COVER?3:trip===TIMED||trip===IMPACT||trip===RANGE?0:trip);
+ const job=special===true&&!duel?newMission(trip):null;
+ operation=job?[job.wave]:makeOperation(trip===TRAINING||trip===COVER?3:trip===TIMED||trip===IMPACT||trip===RANGE?0:trip);
  const run=careerEnabled?beginSortie(spec,id,trip,duel,level):null;
  if(run)spec=run.pilot;
  firstRound=trip===-1&&[4,7,10].includes(from)?from:1;
@@ -325,7 +329,8 @@ export function start(spec,id,level=1,map=-1,link=null,from=1,careerEnabled=fals
  hero.position.set(0,1.55,13);hero.rotation.y=Math.PI;hero.userData.assemble(0);body.rotation.y=Math.PI;
  s={links:0,buffer:0,finishFlash:0,finishes:0,bearings:[],environmentHit:0,vy:0,breaks:0,guards:0,pursuit:0,pursuitHits:0,pursuitQueued:false,evades:0,reflect:[],remaining:map===TIMED?LIMIT:0,strafe:0,warning:0,hp:spec.hp,en:100,od:0,ult:0,gcd:0,blade:0,missile:0,inv:0,thrust:0,slash:0,friction:0,dmg:0,score:0,kills:0,v:V(),lock:0,exhausted:false,perfect:0};
   Object.assign(s,{aimPoint:V(),firing:false,boostKick:0,dashing:false,kick:V(),bladeHits:0,hitWindow:0,critCount:0,impact:null,cinema:0,critLock:0,chain:0,chainTime:0,swing:0,parry:0,hot:0,heat:0,side:0,charge:0,fort:0,dodge:0,evade:0,well:0,cadence:1,duration:1});
- s.run=run;
+ s.run=run;s.job=job;
+ $('home').textContent=job?'임무 목록':'격납고로 복귀';
  $('gunName').textContent=pilot.gun;
  $('hudName').textContent=pilot.id.toUpperCase()+(run?' · LV.'+pilot.level:'');
  s.log=duel||trip===IMPACT||trip===RANGE||trip===COVER?null:[];
@@ -407,7 +412,7 @@ function spawnRival(){
  hostiles.push(duel.unit);
  $('waveTitle').textContent='DUEL  /  '+rival.id.toUpperCase();
  announce('1대1 대전',1.25);
- duel.started=performance.now();snapshot(duel,hero,s,target);
+ duel.started=duel.link.started??performance.now();snapshot(duel,hero,s,target);
 }
 export function receiveDuel(p){
  if(duel&&mode==='fight')acceptPose(duel,p);
@@ -491,6 +496,11 @@ function spawn(round){
  }else{
   if(round%3===1&&jumped)audio.mode('battle');
   announce((round===firstRound?'조작 시작':'WAVE  '+pad(round))+'  ·  '+zoneNames[zone],round===firstRound?1.12:1.4)
+ }
+ if(s.job){
+   bindTarget(s.job,hostiles[0]);
+   $('waveTitle').textContent=s.job.def.name;
+   announce(s.job.def.name+'  ·  '+s.job.def.limit+'초',1.55)
  }
  if(jumped)track(1,true)
 }
@@ -1003,6 +1013,7 @@ function incomingVector(travel,fallback){
  if(travel?.lengthSq?.()>1e-7)return travel.clone().normalize();
  return fallback.lengthSq()>1e-7?fallback.normalize():V(0,0,-1)
 }
+function awaitingPose(){return duel?.link.waitForRival&&!duel.input}
 function hurt(e,n,extra=false,kind='normal',contact=null,travel=null){
  if(!e?.alive)return;
  if(e.dummy){
@@ -1013,17 +1024,18 @@ function hurt(e,n,extra=false,kind='normal',contact=null,travel=null){
    if(s.lesson.hits===3){audio.sfx('alarm',stereo(center(e)));target=null}
    return
  }
+ if(awaitingPose())return;
  const armor=duel?armorFactor(duel):1;
  if(!armor){fx.burst(center(e),'sync',duel.rival.tint,.4);audio.sfx('deflect',stereo(e.mesh.position));return}
  const melee=kind==='blade',strong=melee||kind==='perfect'||kind==='charged';
- const critical=!e.drill&&kind!=='environment'&&Math.random()<pilot.crit/100;
+ const critical=!duel&&!e.drill&&kind!=='environment'&&Math.random()<pilot.crit/100;
  const chest=center(e),bearing=chest.clone().sub(playerCenter()).normalize();
  const dir=duel?bearing:incomingVector(travel,bearing);
  // Place untracked hits on the incoming face, rather than in the core.
  const impact=contact?contact.clone():chest.addScaledVector(dir,-.94*e.size).add(V(rand(-.36,.36),rand(-.16,.34),rand(-.28,.28)));
  const front=e.heavy&&bearing.dot(V(sin(e.mesh.rotation.y),0,cos(e.mesh.rotation.y)))<-.63;
  const exposed=kind!=='environment'&&e.posture?.remaining>0;
- const damage=Math.round(n*armor*(critical?critMultiplier:1)*(exposed?OPEN_BONUS:front&&!critical&&!strong?.73:1));
+ const damage=Math.round(n*armor*(duel?duelPower(pilot.crit,critMultiplier):critical?critMultiplier:1)*(exposed?OPEN_BONUS:front&&!critical&&!strong?.73:1));
  const featured=critical&&s.critLock<=0;
  e.afterHp=Math.max(e.afterHp||0,e.hp);e.afterTime=critical?.22:.106;
  if(duel)duel.link.hit(damage,kind);
@@ -1183,6 +1195,7 @@ function ray(from,to,dmg,width,scale){
  }
 }
 function rail(){
+ if(awaitingPose())return;
  if(s.charge<=0||s.gcd>0)return;
  const e=target||crosshair(assisted?2:1),to=e?center(e):freeAim(),q=s.charge;
  attackCue('primary',1,q);const from=muzzle();fx.burst(from,'muzzle',pilot.tint,.6+q*.8);
@@ -1201,6 +1214,7 @@ function coolBarrels(dt,shooting){
  else if(!shooting||s.ult>0)s.heat=Math.max(0,s.heat-43*dt)
 }
 function fire(elapsed=0){
+ if(awaitingPose())return;
  if(waitWave>0||s.lesson?.remaining||s.gcd>0||awaitSwitch()||s.slash>.075||s.hot>0||s.ult>0&&index<=1)return;
  if(trip===COVER&&!target&&!blocked(playerCenter(),center(hostiles[0])))lock(hostiles[0]);
  if(index===1){if(!s.charge){s.charge=.015;audio.sfx('charge')}return}
@@ -1307,6 +1321,7 @@ function bladeHit(e,amount,kind,point,contact){
  if(strong&&!softEffects)sig.emit('cross',playerCenter(),point,cut.finisher?FINISH_COLOR:cut.followUp?PURSUIT_COLOR:pilot.tint,cut.finisher?1.3:cut.followUp?1.16:.81);
 }
 function volley(){
+ if(awaitingPose())return;
  if(trip===TRAINING||trip===COVER)return;
  if(s.missile>0)return;
  if(index===0){
@@ -1338,6 +1353,7 @@ function laserPreview(){
  return traceLaser(playerCenter(),center(target),hostiles,center).hits.length
 }
 function sword(){
+ if(awaitingPose())return;
  if(trip===TRAINING||trip===COVER)return;
  const followUp=index===0&&!duel&&s.pursuit>0&&s.blade>0&&!waitWave;
  if(s.blade>0&&!followUp)return;
@@ -1385,6 +1401,7 @@ function sword(){
  attackCue('skill');s.blade=s.bladePeriod=cooldown;
 }
 function power(){
+ if(awaitingPose())return;
  if(trip===TRAINING||trip===COVER)return;
  if(s.ult>0||s.od<100||!guideTarget())return;
  if(index===0&&!duel)resetChain(s);
@@ -1849,6 +1866,32 @@ function stepProjectiles(dt){
  }
  danger=danger.filter(m=>!m.expired)
 }
+function specialFrame(dt){
+ const job=s.job,outcome=advanceMission(job,dt,here(),hostiles);
+ if(outcome==='win'||outcome==='timeout'){
+   if(job.win){
+     s.run?.clear(1,!!wave.boss);
+     saveMission(job,difficulty,s.hp,pilot.hp,s.kills)
+   }
+   finish(job.win);return
+ }
+ if(outcome==='reinforce'){
+   // Spawn on the far side of the deck without stacking new attackers.
+   const angle=Math.atan2(-here().x,-here().z)+job.nextWave*.09;
+   const start=hostiles.length;
+   for(let j=start;j<3;j++){
+     const a=angle+.71*(j-start);
+     const unit=enemy(V(47*sin(a),0,47*cos(a)),false,j);
+     unit.cd=Math.max(unit.cd,2.2)
+   }
+   announce('적 지원 부대 접근',1.1)
+ }else if(outcome){
+   fx.burst(V(outcome.x,outcome.y+1,outcome.z),'sync','#67ffff',.87);
+   audio.sfx('ui');
+   announce((job.def.kind==='relay'?'통신소 연결':'확보')+'  ·  '+job.done+' / '+job.total,.78)
+ }
+ track(dt)
+}
 function fight(dt){
  clock+=dt;aimGrace=Math.max(0,aimGrace-dt);mapRules(dt);if(mode!=='fight')return;
  const elapsed=index===2&&heldFire()&&s.gcd>0&&s.gcd<=dt&&!s.hot?dt-s.gcd:0;
@@ -1878,6 +1921,7 @@ function fight(dt){
  stepProjectiles(dt);if(mode!=='fight')return;
  hostiles=hostiles.filter(e=>e.alive);
  if(!hostiles.length){s.pursuit=0;s.pursuitQueued=false;if(!duel&&index===0)resetChain(s)}
+ if(s.job){specialFrame(dt);return}
  if(trip===TRAINING&&!hostiles.length){
    if(!waitWave){
      waitWave=1.08;s.cut=null;target=null;announce((switchDrill()?'전환 낙성참':'낙성참')+' 성공  ·  '+stage+' / '+drills.length,.82)
@@ -1913,10 +1957,11 @@ function status(id,btn,val,total,text){
 }
 function hud(aligned=laserPreview()){
  $('score').textContent=String(s.score).padStart(6,'0');
- $('time').classList.toggle('urgent',trip===TIMED&&s.remaining<=10);
- $('time').textContent=timeLabel(trip===TIMED?Math.ceil(s.remaining):duel?Math.ceil(Math.max(0,300-(performance.now()-duel.started)/1000)):clock);
- if(trip===COVER)coverHUD();
- else $('objective').textContent=trip===TRAINING?trainingGoal(s,usingTouch,waitWave,awaitSwitch()):trip===TIMED?s.kills+'기 격파  ·  '+(waitWave?'재정비':hostiles[0]?.label||'대기'):duel?duel.rival.name+'  ·  장갑 '+Math.ceil(duel.unit.hp*100/duel.unit.max)+'%':waitWave?'장갑 복구 중':boss?boss.attack===5&&boss.tele>0&&boss.pattern?boss.pattern.name:wave.boss.ko+(phase?' · 과부하':s.run?' · '+payout(true,difficulty).credits+' CR':' 격파'):'적 기체 섬멸  ·  잔여 '+hostiles.length+'기';
+ $('time').classList.toggle('urgent',s.job?s.job.remaining<=10:trip===TIMED&&s.remaining<=10);
+ $('time').textContent=timeLabel(s.job?Math.ceil(s.job.remaining):trip===TIMED?Math.ceil(s.remaining):duel?Math.ceil(Math.max(0,300-(performance.now()-duel.started)/1000)):clock);
+ if(s.job)$('objective').textContent=boss?.attack===SIGNATURE&&boss.tele>0&&boss.pattern?boss.pattern.name:missionStatus(s.job);
+ else if(trip===COVER)coverHUD();
+ else $('objective').textContent=trip===TRAINING?trainingGoal(s,usingTouch,waitWave,awaitSwitch()):trip===TIMED?s.kills+'기 격파  ·  '+(waitWave?'재정비':hostiles[0]?.label||'대기'):duel?awaitingPose()?'상대 연결 중':duel.rival.name+'  ·  장갑 '+Math.ceil(duel.unit.hp*100/duel.unit.max)+'%':waitWave?'장갑 복구 중':boss?boss.attack===5&&boss.tele>0&&boss.pattern?boss.pattern.name:wave.boss.ko+(phase?' · 과부하':s.run?' · '+payout(true,difficulty).credits+' CR':' 격파'):'적 기체 섬멸  ·  잔여 '+hostiles.length+'기';
  $('hpText').textContent=s.hp+' / '+pilot.hp;$('health').style.width=(s.hp*100/pilot.hp)+'%';$('health').style.background=s.hp<pilot.hp*.3?'#ff584b':'';
  $('energy').style.width=s.en+'%';$('energyText').textContent=s.exhausted?'충전 중':Math.ceil(s.en)+'%';
  $('hud').classList.toggle('training',trip===TRAINING||trip===COVER);
@@ -2207,6 +2252,7 @@ function draw(dt){
  for(const m of hidden)m.visible=true;
  const w=overlay.width,h=overlay.height;ctx.clearRect(0,0,w,h);
  film.clearRect(0,0,w,h);
+ if(mode==='fight'&&s.job?.points.length)drawBeacons(ctx,camera,here(),s.job.points,clock,softEffects);
  if(mode==='fight')environmentHud();
  if(mode==='sync'&&progress<3.15)syncLocks();
  fx.draw(film,camera,worldTime,!!cpu,softEffects,cast);sig.draw(film,camera,worldTime,ctx,softEffects);
@@ -2301,7 +2347,7 @@ function frame(now){
 function finish(win){
  if(mode!=='fight')return;
  recordFrame(true);
- caution.hide();mode='ending';finishTime=trip===TRAINING||trip===COVER?1.1:trip===TIMED&&win?.67:(s.lastWreck?.touch||0)+(win?4:3.55);s.won=win;
+ caution.hide();mode='ending';finishTime=s.job&&!s.lastWreck?1.35:trip===TRAINING||trip===COVER?1.1:trip===TIMED&&win?.67:(s.lastWreck?.touch||0)+(win?4:3.55);s.won=win;
  s.final={pos:camera.position.clone(),rot:camera.quaternion.clone(),fov:camera.fov,
   duration:finishTime,focus:(win?s.bossDeath||here():here()).clone()};
  target=null;boosting=false;danger=[];missiles=[];s.cut=null;s.ult=0;
@@ -2367,6 +2413,21 @@ function result(){
      '\n최고 기록  '+run.best.kills+'기  /  '+run.best.score.toLocaleString()+'점';
    $('restart').textContent='60초 재도전';$('restart').focus();return
  }
+ if(s.job){
+   const {report,def,elapsed,remaining}=s.job;
+   const stats=elapsed.toFixed(1)+'초 · 격파 '+s.kills+'기 · 장갑 '+Math.floor(100*s.hp/pilot.hp)+'%';
+   $('resultEyebrow').textContent=zoneNames[zone]+'  /  '+levels[difficulty]+'  /  '+def.name;
+   $('resultTitle').textContent=s.won?'임무 성공':!remaining?'시간 초과':'기체 대파';
+   if(report){
+     $('resultTitle').textContent+='  '+'★'.repeat(report.stars)+'☆'.repeat(3-report.stars);
+     const gain=s.run?'+'+s.run.xp+' XP'+(s.run.bonus?' (추가 '+s.run.bonus+' 포함)':'')+' · +'+s.run.credits+' CR'+
+       (s.run.level>pilot.level?' · LV.'+s.run.level+' 달성':''):'';
+     $('resultDesc').textContent=stats+'\n'+(report.achieved?'✓ ':'○ ')+starGoal(def)+'  ·  '+(report.armor?'✓ ':'○ ')+'장갑 50% 이상'+
+       '\n'+gain+'\n'+(report.saved?'최고 기록 '+missionBest(def,report.best):'저장 차단 · 이번 실행만 유지')
+   }else $('resultDesc').textContent=stats+'\n'+missionStatus(s.job)+'\n'+def.task;
+   $('restart').textContent='임무 재도전';
+   $(s.won?'home':'restart').focus();return
+ }
  $('resultEyebrow').textContent=s.won?'MISSION COMPLETE':'MISSION FAILED';
  const length=operation.length-firstRound+1;
  if(s.won)s.score+=Math.round(s.hp*2)+Math.max(0,Math.floor(220*length/3-clock)*10);
@@ -2376,11 +2437,16 @@ function result(){
  $('resultDesc').textContent=(trip===-1?'순환 작전':zoneNames[zone])+'  ·  WAVE '+pad(stage)+' / '+pad(operation.length)+'\n'+pilot.name+'  ·  '+levels[difficulty]+'  ·  '+s.kills+'기 격파  ·  치명타 '+s.critCount+'회  ·  붕괴 '+s.breaks+'회  ·  '+timeLabel(clock)+'\n점수 '+s.score.toLocaleString()+'   /   최고 기록 '+best.toLocaleString();
  if(s.run){
    const run=s.run;
-   $('resultDesc').textContent+='\n'+pilot.frame+' LV.'+pilot.level+(run.level>pilot.level?' → '+run.level:'')+(run.bosses?'  ·  보스 '+run.bosses+'기':'')+'  ·  +'+run.xp+' XP  ·  +'+run.credits+' CR'
+   $('resultDesc').textContent+='\n'+pilot.frame+' LV.'+pilot.level+(run.level>pilot.level?' → '+run.level:'')+(run.bosses?'  ·  보스 '+run.bosses+'기':'')+'  ·  +'+run.xp+' XP'+(run.bonus?' (추가 '+run.bonus+' 포함)':'')+'  ·  +'+run.credits+' CR'
  }
  $('restart').focus()
 }
 function pauseHelp(){
+ if(s.job){
+   $('resultDesc').textContent=s.job.def.name+' · '+missionStatus(s.job)+' · '+Math.ceil(s.job.remaining)+'초 남음\n'+s.job.def.task+
+    '\n★ 임무 완료  ·  ★ '+starGoal(s.job.def)+'  ·  ★ 장갑 50% 이상';
+   return
+ }
  if(trip===COVER){
    $('resultDesc').textContent='제9구역  ·  '+s.lesson.station.name+'  '+stage+' / '+stations.length+'\n가림막에서 나와 쌍열포로 세 발을 맞히세요. 반격이 끝날 때까지 가림막 뒤에 숨으세요.\n훈련에서는 사격 중 보이는 표적에 자동으로 락온합니다.';
    return
@@ -2424,8 +2490,8 @@ function retryRound(){
  const cleared=stage%3===0&&waitWave>0&&stage<operation.length;
  return cleared?stage+1:1+Math.floor((stage-1)/3)*3
 }
-function retryLabel(){if(trip===TRAINING||trip===COVER)return '다시 훈련';return retryRound()>1?retryRound()+'웨이브부터 재도전':'다시 도전'}
-$('restart').onclick=()=>{if(!duel){start(s.run?.base||pilot,index,difficulty,trip,null,retryRound(),!!s.run);if(trip===TIMED)engage()}};
+function retryLabel(){if(s.job)return '임무 재도전';if(trip===TRAINING||trip===COVER)return '다시 훈련';return retryRound()>1?retryRound()+'웨이브부터 재도전':'다시 도전'}
+$('restart').onclick=()=>{if(!duel){start(s.run?.base||pilot,index,difficulty,trip,null,retryRound(),!!s.run,!!s.job);if(trip===TIMED)engage()}};
 $('reverse').onclick=()=>{clearInput();reverseField()};
 $('home').onclick=()=>{
  if(mode==='range')practice.leave();
@@ -2434,7 +2500,7 @@ $('home').onclick=()=>{
   previous.link.leave();
  }
  review.bind(null,null,false);s.log=null;
- clean();film.clearRect(0,0,particles.width,particles.height);mode='menu';exitField();audio.mode('menu');$('overlay').hidden=$('hud').hidden=$('sync').hidden=true;$('menu').hidden=false;window.dispatchEvent?.(new Event('rift-return'));ctx.clearRect(0,0,overlay.width,overlay.height)};
+ clean();film.clearRect(0,0,particles.width,particles.height);mode='menu';exitField();audio.mode('menu');$('overlay').hidden=$('hud').hidden=$('sync').hidden=true;$('menu').hidden=false;window.dispatchEvent?.(s.job?new CustomEvent('rift-missions',{detail:zone}):new Event('rift-return'));ctx.clearRect(0,0,overlay.width,overlay.height)};
 window.addEventListener('resize',()=>{if(mode!=='menu'&&(render||cpu)){resize();if(mode==='range'){frameGuns(practice.close);draw(0)}else if(mode==='impact'){showcase.display();draw(0)}else if(mode==='paused'||mode==='result')draw(0)}});
 function unfocused(){clearInput();if(mode==='range')practice.blur();else if(mode==='impact')showcase.pause();else if(!duel)pause()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)unfocused();else if(mode==='range'&&practice.running)schedule()});window.addEventListener('blur',unfocused);

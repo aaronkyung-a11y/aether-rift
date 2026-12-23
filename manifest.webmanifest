@@ -12,6 +12,7 @@
   "theme_color": "#0a101b",
   "categories": ["games"],
   "shortcuts": [
+    {"name":"특수 임무","url":"./#missions","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"}]},
     {"name":"리라 연격 훈련","url":"./#training/lyra","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"}]},
     {"name":"60초 격파전","url":"./#sprint","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"}]}
   ],
