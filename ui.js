@@ -1,3 +1,4 @@
+import {bindTouchControls} from './touch-controls.js';
 import {missionBoard} from './mission-board.js';
 import {makeWorkshop} from './workshop.js';
 import {career,configure} from './career.js';
@@ -93,6 +94,7 @@ $('full').onclick=async()=>{
 document.addEventListener('fullscreenchange',syncFullscreen);
 fullWindow.addEventListener?.('change',syncFullscreen);
 syncFullscreen();
+bindTouchControls($,()=>audio.sfx('ui'));
 const manual=$('guide').querySelector('.dialog');
 let guideFrom;
 function guideMode(touch){
@@ -101,7 +103,11 @@ function guideMode(touch){
  $('skillList').classList.toggle('touchMode',touch);
 }
 guideMode(matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0||Math.min(innerWidth,innerHeight)<570);
-$('touchMode').onclick=()=>guideMode(true);$('pcMode').onclick=()=>guideMode(false);
+$('touchMode').onclick=()=>{
+ guideMode(true);
+ $('touchSettings').scrollIntoView({block:'nearest',inline:'nearest'})
+};
+$('pcMode').onclick=()=>guideMode(false);
 function stopDemo(){
  showroom?.stopPreview();
  for(const timer of audition)clearTimeout(timer);

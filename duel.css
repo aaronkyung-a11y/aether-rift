@@ -95,3 +95,15 @@
  #duelLobby #duelSetup{flex-wrap:wrap}
  #duelLobby .dvform{flex-basis:220px}
 }
+
+#hud #score.lag{color:#ffb476}
+#hud #duelNet:not([hidden]){
+ position:absolute;z-index:6;left:50%;top:27%;transform:translateX(-50%);
+ display:flex;align-items:center;gap:.7em;padding:.6em 1.15em;
+ background:linear-gradient(115deg,#211815f5,#0b111ef0);color:#ffd9ab;
+ border:1px solid #fe965a88;border-left:3px solid #ff9047;
+ font-size:clamp(13px,min(3.4vh,2.4vw),21px);font-weight:800;
+ font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none
+}
+#hud #duelNet:before{content:'';width:.52em;height:.52em;transform:rotate(45deg);background:currentColor}
+#hud #duelNet.restored:not([hidden]){color:#95fbff;border-color:#65e5f6a3;background:#081c2cef}
