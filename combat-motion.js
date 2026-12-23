@@ -56,7 +56,9 @@ function rig(unit){
  const u=unit.userData;
  q={t:0,primary:9,skill:9,volley:9,counter:9,sign:1,
     mounts:[1,4,5].includes(u.type)?[carriage(u.type),carriage(u.type)]:null,
-    bore:new Vector3(),offset:new Vector3(),aimVec:new Vector3(),
+    palms:u.type===0?[-1,1].map(d=>unit.getObjectByName('palm'+d)):null,
+    swivelL:0,swivelR:0,unwind:0,lookYaw:0,lookPitch:0,reachYaw:0,reachPitch:0,
+    offset:new Vector3(),aimVec:new Vector3(),
     grip:[u.weaponL,u.weapon].map(h=>h?.position.clone()),
     hand:[u.weaponL,u.weapon].map(h=>h?.quaternion.clone()),home:u.hardware?.map(h=>h?.position.clone()),
     bank:0,thrust:0,hold:0,aim:0,rotor:0,release:9,armed:false,
@@ -246,6 +248,35 @@ function wrist(q,u,i,yaw,pitch,roll,weight){
  q.swing.setFromEuler(q.axis.set(pitch,yaw,roll,'YXZ')).premultiply(q.inv);
  hand.quaternion.slerp(q.swing,sat(weight));
 }
+// Rotate the bent arm around the shoulder-to-hilt line. The elbow opens
+// away from the breastplate, but neither end of the arm moves. Undo that
+// rotation in the elbow frame to keep the cutting edge on its original arc.
+function swordArm(u,q,i,angle,dt){
+ const arm=u.arms[i],el=arm.userData.elbow,hand=i?u.weapon:u.weaponL;
+ if(angle){
+   const axis=q.aimVec.copy(q.grip[i]).applyQuaternion(el.quaternion).add(el.position).normalize();
+   arm.quaternion.multiply(q.swing.setFromAxisAngle(axis,angle));
+   axis.applyQuaternion(q.inv.copy(el.quaternion).invert());
+   hand.quaternion.premultiply(q.swing.setFromAxisAngle(axis,-angle));
+ }
+ // Once the hit window closes the two hands pass on separate planes.
+ // Pivot around the shoulder-to-tip line so the lit tips stay in place.
+ if(q.unwind){
+   const axis=q.aimVec.set(0,-.023,-4.49).applyQuaternion(hand.quaternion).add(hand.position)
+     .applyQuaternion(el.quaternion).add(el.position).normalize();
+   arm.quaternion.multiply(q.swing.setFromAxisAngle(axis,q.unwind));
+ }
+ // Roll the curled fingers about the hilt's actual centreline. Project
+ // the direction back to the cuff into the grip plane. Ease through the
+ // small region where hilt and forearm become parallel during a crosscut.
+ const palm=q.palms[i];
+ if(!palm)return;
+ const up=q.aimVec.set(0,1,0).applyQuaternion(q.inv.copy(hand.quaternion).invert());
+ const goal=Math.atan2(-up.x,up.y),error=goal-palm.rotation.z;
+ const delta=Math.atan2(sin(error),cos(error));
+ // Permit some lag through the turn but never fold the cuff inside out.
+ palm.rotation.z=goal-clamp(delta-clamp(delta,dt*38),1.34);
+}
 // Tip the cutting plane about the shoulder bearing. The grip, guard and tip
 // turn together, so even the short part near the hilt follows a low target.
 function cutPitch(unit,q,s,dt){
@@ -291,6 +322,10 @@ function lyra(unit,u,q,s,dt){
  const drag=pulse(f,windup*.72,.64,.94),carry=sin(PI*cut);
  const guard=s.parry>0&&!reply?ramp(q.volley,0,.1)*ramp(s.parry,0,.135):0;
  const action=Math.max(ready,guard);
+ // Preserve both endpoint samples of the final swept collision interval.
+ const close=s.cut?.close??(rapid?.186:.288);
+ q.unwind=double&&!dash&&clock-dt>=close
+   ?(sign<0?-.32:.46)*(1-guard)*ramp(clock,close,close+.025)*(1-ramp(f,.79,.91)):0;
  const turn=sign*(double?.64:.85)*(1-2.23*cut)*ready*(double?1-.87*contact:1);
  u.torso.rotation.set(mix(u.torso.rotation.x,-.13+.38*cut,ready)+.13*guard,turn,-sign*(.22-.42*cut)*ready);
  u.neck.rotation.set(-.13*ready,-turn*.69,sign*(.15-.23*cut)*ready);
@@ -311,7 +346,12 @@ function lyra(unit,u,q,s,dt){
    const angle=-d*mix(.752+3.64*cut,PI+(double?.26:.034)+.19*pass,contact);
    const height=mix(double&&i===0?-.26+1.04*cut:.82-1.07*cut,double&&i===0?-.19+.115*pass:-.087-.13*pass,contact);
    const lift=active?drag:0;
-   wrist(q,u,i,mix(angle,d*2.08,guard),mix(height+.51*chop,.71,guard),d*(cut-.54),Math.max(lift,guard));
+   // From rest, ease directly into guard. Blending the completed swing's
+   // yaw through the -PI/+PI seam would turn the wrist a full revolution.
+   if(guard&&!ready&&!s.cut)wrist(q,u,i,d*2.08,.71,d*.46,guard*guard);
+   else wrist(q,u,i,mix(angle,d*2.08,guard),mix(height+.51*chop,.71,guard),d*(cut-.54),Math.max(lift,guard));
+   const swivel=mix(lift*(.23+.39*cut),.39,guard);
+   if(i)q.swivelR=swivel;else q.swivelL=-swivel;
    if(active&&incline){
      q.inv.copy(u.body.quaternion).multiply(u.torso.quaternion).invert();
      const axis=q.aimVec.set(1,0,0).applyQuaternion(q.inv);
@@ -332,6 +372,49 @@ function lyra(unit,u,q,s,dt){
 function relative(q,v,node){
  return v.sub(node.position).applyQuaternion(q.inv.copy(node.quaternion).invert())
 }
+// Follow the target in pilot space. The visor moves first, then the
+// shoulders follow with the weight of the weapons. Transform the gaze
+// through the live pelvis and chest so a stride or cut cannot drag it off.
+function track(u,q,s,index,dt){
+ const target=s.aimPoint;
+ if(!target)return;
+ const eye=q.aimVec.copy(u.neck.position).applyQuaternion(u.torso.quaternion).add(u.torso.position)
+   .applyQuaternion(u.body.quaternion).add(u.body.position);
+ const x=target.x-eye.x,z=Math.max(1,target.z-eye.z),yaw=clamp(Math.atan2(x,z),.78);
+ const pitch=clamp(Math.atan2(eye.y+.2-target.y,Math.hypot(x,z)),.79);
+ q.lookYaw=follow(q.lookYaw,yaw,dt,22);
+ q.lookPitch=follow(q.lookPitch,pitch,dt,22);
+ q.reachYaw=follow(q.reachYaw,yaw,dt,index===2?11:8);
+ q.reachPitch=follow(q.reachPitch,pitch,dt,index===2?11:8);
+ q.swing.setFromEuler(q.axis.set(q.lookPitch,q.lookYaw,0,'YXZ'));
+ q.inv.copy(u.body.quaternion).multiply(u.torso.quaternion).invert();
+ const line=q.aimVec.set(0,0,1).applyQuaternion(q.swing).applyQuaternion(q.inv);
+ const pan=clamp(Math.atan2(line.x,Math.max(.15,line.z)),index===1?.52:.67);
+ const tilt=clamp(-Math.atan2(line.y,Math.hypot(line.x,line.z)),index===1?.34:.43);
+ q.swing.setFromEuler(q.axis.set(tilt,pan,u.neck.rotation.z,'YXZ'));
+ u.neck.quaternion.slerp(q.swing,index===0?.64:.81);
+ if(index===0)return;
+ const weight=index===2?q.sight*(.46+.54*q.aim):q.hold;
+ for(let i=0;i<2;i++){
+   const arm=u.arms[i],el=arm.userData.elbow,d=i?1:-1;
+   const turn=q.reachYaw*weight,lift=q.reachPitch*weight;
+   // Keep the inside elbow clear of the chest during a reverse traverse.
+   const out=d*turn>0;
+   if(index===2){
+     q.swing.setFromEuler(q.axis.set(.46*lift,(out?.45:.18)*turn,0,'YXZ'));
+     arm.quaternion.premultiply(q.swing);
+     el.rotation.x+=.34*lift;
+     el.rotation.y+=.42*turn;
+   }else{
+     // Kael braces the rails. Sol's command hand leads the deployed pods.
+     const load=index===1?.54:i?1:.66;
+     arm.rotation.x+=lift*.29*load;
+     arm.rotation.z+=turn*(out?.22:.09)*load;
+     el.rotation.x+=lift*.24*load;
+     el.rotation.y+=turn*.29*load;
+   }
+ }
+}
 function sights(u,q,s,i,weight,handheld){
  const target=s.aimPoint;
  if(!target||weight<.001)return;
@@ -348,17 +431,13 @@ function sights(u,q,s,i,weight,handheld){
  }else{
    relative(q,to,u.wings[i]);to.sub(rail.position);
  }
- const orient=q.swing.identity(),b=q.bore;
- for(let pass=0;pass<(handheld?2:1);pass++){
-   b.copy(to);
-   if(handheld)b.sub(q.offset.set(d*.688,-.063,0).applyQuaternion(orient));
-   // Limit the wrist when the target is inside the length of the barrels.
-   const z=Math.max(.55,b.z);
-   const yaw=clamp(Math.atan2(b.x,z),handheld?.87:.61);
-   const pitch=clamp(-Math.atan2(b.y,Math.hypot(b.x,z)),handheld?.94:.72);
-   orient.setFromEuler(q.axis.set(pitch,yaw,0,'YXZ'));
- }
- mount.quaternion.slerp(orient,sat(weight));
+ // Inverse yaw then pitch must place the target at the offset of the
+ // bore from the palm. Solve each component before limiting wrist travel.
+ const z=Math.max(.55,to.z),range=Math.hypot(to.x,z);
+ const yaw=clamp(Math.atan2(to.x,z)-(handheld?Math.asin(clamp(d*.688/range,1)):0),handheld?.87:.61);
+ const ahead=handheld?Math.max(.55,sin(yaw)*to.x+cos(yaw)*z):range;
+ const pitch=clamp(-Math.atan2(to.y,ahead)-(handheld?Math.asin(.063/Math.hypot(to.y,ahead)):0),handheld?.94:.72);
+ mount.quaternion.slerp(q.swing.setFromEuler(q.axis.set(pitch,yaw,0,'YXZ')),sat(weight));
  if(handheld){
    const grip=q.offset.set(-d*.498,0,-.167);
    mount.position.copy(q.grip[i]).add(grip).sub(grip.applyQuaternion(mount.quaternion));
@@ -477,6 +556,7 @@ export function combatMotion(unit,index,s,dt,previous){
    const stance=r.launch>r.prepare?(g.takeoff||0):g.weight;
    plantGait(u,g,pose,true,spread,stagger,stance)
  }else plantGait(u,g,control);
+ track(u,q,s,index,dt);
  // Resolve both rails after suspension and arm travel, so the barrel
  // axes still converge even while the heavy frame is compressing.
  if(index!==0)for(let i=0;i<2;i++){
@@ -486,6 +566,10 @@ export function combatMotion(unit,index,s,dt,previous){
    if(travel)u.hardware[i].translateZ(-travel);
  }
  recoil(u,q,s.fort>0?.42:s.ult>0?.64:1);
+ if(index===0){
+   swordArm(u,q,0,q.swivelL,dt);
+   swordArm(u,q,1,q.swivelR,dt);
+ }
  return index===2?q.aim:index===0?s.thrust:q.hold;
 }
 

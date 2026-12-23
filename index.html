@@ -15,7 +15,7 @@
 <button id="shareApp" class="tool" type="button" aria-label="친구에게 공유" title="친구에게 공유"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/></svg><span><span>친구에게 </span>공유</span></button>
 <button id="bayOpen" class="tool" aria-label="3D 격납고" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5m-9 5v10M8 4.8l9 5"/></svg><span>격납고</span></button>
 <button id="mapOpen" class="tool" aria-label="전장 선택" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/></svg><span>전장<span class="mapCurrent"> · <span id="mapChoice">순환 작전</span></span></span></button>
-<button id="help" class="tool" aria-label="조작법 · V30 변경점" aria-haspopup="dialog" title="조작법 · V30 변경점"><svg viewBox="0 0 24 24"><path d="M8 6h8q4 0 5 6l1 5c.6 4-3 4-5 1l-2-2H9l-2 2c-2 3-5.6 3-5-1l1-5q1-6 5-6Z"/><path d="M6 11.4h4m-2-2v4m7-1h.2m2.4-2.3h.2"/></svg><span>조작법</span><b id="releaseTag" aria-hidden="true">V30</b></button>
+<button id="help" class="tool" aria-label="조작법 · V31 변경점" aria-haspopup="dialog" title="조작법 · V31 변경점"><svg viewBox="0 0 24 24"><path d="M8 6h8q4 0 5 6l1 5c.6 4-3 4-5 1l-2-2H9l-2 2c-2 3-5.6 3-5-1l1-5q1-6 5-6Z"/><path d="M6 11.4h4m-2-2v4m7-1h.2m2.4-2.3h.2"/></svg><span>조작법</span><b id="releaseTag" aria-hidden="true">V31</b></button>
 <button id="sound" class="tool" aria-label="소리 끄기" title="소리 끄기"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="soundOn" d="M15.8 8.4q3.4 3.6 0 7.2M18.8 5q6.4 7 0 14"/><path class="soundOff" d="m16 9 6 6m0-6-6 6"/></svg></button>
 <button id="hangarFlip" class="tool" title="화면 180° 돌리기" aria-label="화면 180° 돌리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 0 1 15-6l2 2m-5 0h5V2M21 13a9 9 0 0 1-15 6l-2-2m5 0H4v5"/><rect x="7.5" y="9.5" width="9" height="5" rx=".65"/></svg></button>
 <button id="full" class="tool" aria-label="전체 화면" title="전체 화면"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button></div>
@@ -64,12 +64,13 @@
 <section id="bay" role="dialog" aria-modal="true" aria-label="3D 격납고" hidden>
  <div id="bayArt" aria-hidden="true"></div><div id="bayFoot"></div><canvas id="bay3" tabindex="0" aria-label="3D 모델. 드래그로 회전하고 휠이나 두 손가락으로 확대합니다."></canvas>
  <button id="bayClose"><svg viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></svg>격납고</button>
- <div id="bayTabs"><button aria-pressed="true">기체</button><button aria-pressed="false">파일럿</button></div>
+ <div id="bayTabs"><button aria-pressed="true">기체</button><button aria-pressed="false">파일럿</button><button aria-pressed="false" aria-controls="poseDeck">전투 자세</button></div>
  <div class="bayInfo"><div id="baySerial"></div><strong id="bayName"></strong><span id="bayRole"></span>
    <div id="bayRoster" role="group" aria-label="격납고 파일럿 선택"></div>
  </div>
  <div id="bayControls">
   <button id="bayFraming" hidden>전신</button>
+  <button id="poseZoom" hidden aria-pressed="false">상체</button>
   <button id="bayWalk" aria-label="보행 미리보기" aria-expanded="false" aria-controls="walkDirections">보행</button>
   <button id="bayZoom" aria-label="확대"><svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg></button>
   <button id="bayReduce" aria-label="축소"><svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg></button>
@@ -80,6 +81,15 @@
   <button data-step="right" aria-pressed="false">오른쪽</button>
   <button data-step="forward" aria-pressed="false">전진</button>
   <button data-step="back" aria-pressed="false">후진</button>
+ </div>
+ <div id="poseDeck" role="group" aria-label="전투 자세 재생" hidden>
+  <div class="poseReadout"><b id="poseStage"></b><span id="poseTime"></span></div>
+  <div class="poseTrack"><i id="poseProgress"></i></div>
+  <div class="poseBtns">
+   <button id="posePlay">일시 정지</button>
+   <button id="poseSlow" aria-label="0.5배속" aria-pressed="true">0.5×</button>
+   <button id="poseCatch" title="다음 동작의 결정적 순간에서 멈춤">순간 포착</button>
+  </div>
  </div>
  <div class="bayHelp">드래그로 회전　·　두 손가락 또는 휠로 확대</div>
  <button id="bayHear" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 10v4m4-9v14m5-16v18m5-14v10m4-7v4"/></svg><span id="baySoundLabel">무기음 듣기</span></button>
@@ -112,9 +122,10 @@
 <div class="manualMode" role="group" aria-label="조작 기기"><button id="pcMode" aria-pressed="true">PC</button><button id="touchMode" aria-pressed="false">모바일</button></div>
 <button id="closeGuide" aria-label="조작법 닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
 <div class="releaseNote">
-<strong>V30</strong>
-<div class="newDrill"><b>연사 속 경보와 역광 장갑</b>
-<span>경보가 울리면 화살표로 공격 방향을 확인하세요. 레이저는 회피하고 충격파는 상승해 피하세요.</span>
+<strong>V31</strong>
+<div class="newDrill"><b>기체 관절과 전투 자세</b>
+<span>검을 쥔 손과 반동을 받는 팔이 달라졌어요. 격납고에서 ‘순간 포착’을 누르고 기체를 돌려 보세요.</span>
+<button type="button" id="poseOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z"/></svg>전투 자세 보기</button>
 <button type="button" id="alertOpen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 19 18H1Zm0 5v5m0 2v2"/></svg>경보 훈련 시작</button>
 <em id="updateReady" hidden>새 버전이 준비됐습니다. 전투를 마친 뒤 게임 창을 모두 닫고 다시 열면 적용됩니다.</em></div>
 <div class="rangeLinks">

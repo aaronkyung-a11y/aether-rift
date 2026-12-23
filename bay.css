@@ -61,3 +61,25 @@
 .shortField #bay.tight #bayRoster{margin-top:8px}
 .shortField #bay.tight:not(.comparing) #baySerial{display:none}
 #bay.tight #walkDirections button{min-width:3.7em;padding:0 .4em;height:clamp(28px,calc(var(--sh)*.089),38px)}
+
+#bay #poseZoom[hidden],#bay #bayHear[hidden]{display:none}
+#poseDeck{position:absolute;left:var(--left);top:max(19%,calc(5% + 44px));width:min(17.4em,31%);color:#fff;text-shadow:0 2px 5px #010815}
+.poseReadout{display:flex;align-items:baseline;justify-content:space-between;gap:.6em}
+#poseStage{font-size:1.14em;letter-spacing:-.03em}
+#poseTime{font:700 .94em Exo,sans-serif;color:var(--pilotTint);font-variant-numeric:tabular-nums}
+.poseTrack{height:3px;background:#a1c2df4d;margin:.5em 0 .75em}
+#poseProgress{display:block;height:100%;background:var(--pilotTint);transform-origin:left;box-shadow:0 0 9px var(--pilotTint)}
+.poseBtns{display:grid;grid-template-columns:1fr .71fr 1fr;gap:.32em}
+#bay .poseBtns button{padding:0 .25em;height:clamp(34px,calc(var(--sh)*.067),46px);font-size:.94em;white-space:nowrap}
+#bay #poseSlow[aria-pressed=true],#bay #poseZoom[aria-pressed=true]{color:var(--pilotTint);border-color:var(--pilotTint)}
+#bay #poseCatch{background:#edf5ff;color:#142032}
+#bay #poseZoom{aspect-ratio:auto;padding:0 .42em}
+#bay.tight #poseDeck{width:min(16em,34%)}
+#bay.tight .poseBtns{gap:3px}
+#bay.tight .poseBtns button{font-size:clamp(10px,calc(var(--sw)*.02),13px);height:clamp(28px,calc(var(--sh)*.096),38px)}
+#bay.tight.posing .bayInfo{bottom:6%}
+#bay.tight.posing #bayRoster{margin-top:.6em}
+#bay.tight.posing #baySerial{display:none}
+#bay.tight.posing #bayName{font-size:min(2em,calc(var(--sh)*.085))}
+#bay.tight #bayTabs button{min-width:4.35em;padding-inline:.65em}
+#bay.tight .poseTrack{margin:.34em 0 .44em}

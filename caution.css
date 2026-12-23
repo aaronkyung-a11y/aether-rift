@@ -1,16 +1,18 @@
-#guide #alertOpen{
+#guide #alertOpen,#guide #poseOpen{
  display:inline-flex;align-items:center;justify-content:center;gap:.52em;min-height:38px;margin-top:.66em;
  padding:.36em 1.14em;background:linear-gradient(111deg,#ffba6e,#ff813b);color:#221307;font-size:1em;font-weight:850;
  border:1px solid #ffd59c;border-radius:3px
 }
-#alertOpen svg{width:1.24em;height:1.24em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
-#guide #alertOpen:is(:hover,:focus-visible){filter:brightness(1.13)}
+#alertOpen svg,#poseOpen svg{width:1.24em;height:1.24em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+#guide #poseOpen:is(:hover,:focus-visible),#guide #alertOpen:is(:hover,:focus-visible){filter:brightness(1.13)}
 #guide #alertOpen.shortcut{outline:2px solid #ffe7c0;outline-offset:2px}
 #guide #rangeOpen{background:#132635;border-color:#6fa0b5;color:#dcf7ff}
 #guide #soundOpen{background:#132635;border-color:#6fa0b5;color:#dcf7ff}
 @media(max-height:490px),(max-width:810px){
- #guide #alertOpen{min-height:34px;margin-top:5px}
+ #guide #alertOpen,#guide #poseOpen{min-height:34px;margin-top:5px}
 }
+#guide #alertOpen{background:#132635;border-color:#6fa0b5;color:#dcf7ff}
+#guide .newDrill :is(#poseOpen,#alertOpen){padding-inline:.78em;white-space:nowrap}
 #threatPanel{
  --signal:#ffac55;position:absolute;z-index:34;pointer-events:none;left:50%;top:22.8%;transform:translate(-50%,-50%);
  display:flex;align-items:center;justify-content:center;gap:.62em;height:2.55em;padding:0 1.32em .08em;

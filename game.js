@@ -1387,9 +1387,9 @@ function stepPlayer(dt,elapsed=0){
  const boost=dash||s.ult>0?1:0;
  jets(hero,air,boost);
  s.firing=heldFire()&&!waitWave&&!s.hot;
- if(index!==0){
-   // A common aim point keeps both gun mounts aligned with the reticle.
-   const sight=facing||(s.firing&&crosshair(assisted?2:1));
+ {
+   // Track the same sight line with the helmet and the weapon mounts.
+   const sight=facing||(index!==0&&s.firing&&crosshair(assisted?2:1));
    const look=s.aimPoint.copy(sight?center(sight):freeAim()).sub(p);
    const C=cos(hero.rotation.y),S=sin(hero.rotation.y);
    look.set(look.x*C-look.z*S,look.y,look.z*C+look.x*S);

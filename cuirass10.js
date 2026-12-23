@@ -1,4 +1,4 @@
-import {gauntlet} from './gauntlet.js';
+import {fitGrip} from './grips.js';
 // The suit is hung from a single dark yoke. The gorget, breast, cincture,
 // lance pauldrons, vambraces and cuirass tails each stay on their own pivot.
 export function cuirass10(f){
@@ -118,7 +118,7 @@ export function cuirass10(f){
     const a=2*PI*t,c=cos(a),u=sin(a),k=max(0,c);
     const flute=1+.028*pow(abs(cos(6*a)),3)+.072*pow(k,16);
     return [size*w*u,y-rise*pow(k,4)+.043*abs(u),d*curve(c,.77)*flute-.048+.046*k]
-  },(i,j)=>ribs[i][0]);
+  },i=>ribs[i][0]);
   // Faceted collar pins and the lower pendant share the metal of the claws.
   leaf(chest,1,[
     [0,-.717,.53,.008,.014],[0,-.56,.665,.113,.074],
@@ -269,7 +269,7 @@ export function cuirass10(f){
   function pauldron(arm,s){
     // Lancet, siege mantle, thorn and solar dome have different swept spines.
     const n=32;
-    surface(arm,s,arch,n,([x,top,under,w,z],u,i)=>{
+    surface(arm,s,arch,n,([x,top,under,w,z],u)=>{
       const c=cos(2*PI*u),a=sin(2*PI*u);
       const lobes=ox?.028:.045;
       const swell=1+lobes*cos((sun?10:8)*PI*u);
@@ -484,12 +484,7 @@ export function cuirass10(f){
       [.043,-.141,-.369,.006,.012]],[shade,metal,ink,graphite]);
     mount(el,s,.063,-.435,.401,10,[[gold,-.036,.068],[ink,.02,.061],
       [bright,.026,.039],[null,.036,.01]]);
-    // A separate wrist pivot keeps the palm and the hilt on one axis.
-    if(f.type===0){
-      const wrist=joint(el,'wrist'+s,.071*s,-1.01,.21);
-      movingParts.push([el,wrist]);
-      gauntlet(f,wrist,s,true);
-    }else gauntlet(f,el,s);
+    fitGrip(f,el,s);
   }
   // The two halves of the armoured skirt hang on the pelvis. Three sliding
   // hoops protect the flexible spine without widening the waist.
