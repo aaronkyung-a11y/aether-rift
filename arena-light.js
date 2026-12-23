@@ -11,7 +11,7 @@ function source(azimuth,elevation,power,fill,rim,ambient,opacity,haze,density,gl
    azimuth,elevation,sx,sz,stretch:1/Math.tan(elevation),
    sun:direction(azimuth,elevation),fill:direction(azimuth+Math.PI-.37,.63),
    rim:direction(azimuth-1.45,.26),
-   power,fillPower:fill,rimPower:rim,ambient,opacity,haze,density:density*49/DECK_RADIUS,glow
+   power,fillPower:fill,rimPower:rim,ambient,opacity,haze,get density(){return density*49/DECK_RADIUS},glow
  }
 }
 // Deck sunset, ice moon, crater, District 9 cloud break, dunes, squall,
@@ -30,7 +30,7 @@ export const arenaLights=[
 // Mobile and software rendering do not have a depth shadow map. Project
 // the actual moving joints onto the receiver instead. Cross-sections of
 // their combined silhouette share one strip so overlaps never stack ink.
-const rimLimit=DECK_RADIUS-.1;
+
 const samples=25,capacity=12,stride=4,steps=samples-1;
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 export function makeSunShadows(T){
@@ -70,6 +70,8 @@ export function makeSunShadows(T){
    }
  }
  function draw(roots,zone){
+   const rimLimit=DECK_RADIUS-.1;
+   geom.boundingSphere.radius=DECK_RADIUS+6;
    light=arenaLights[zone]||arenaLights[0];
    let count=0;
    for(const unit of roots||[]){

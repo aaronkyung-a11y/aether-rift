@@ -1,4 +1,4 @@
-import {FIELD_SPAN} from './field.js';
+import {FIELD_SPAN,DECK_RADIUS,METRO_RADIUS} from './field.js';
 import {arenaLights,makeSunShadows} from './arena-light.js';
 import {ground,formations,shelfColor} from './terrain.js';
 import {panorama,gantries,W,H,Y,F,R,SHELF} from './arena.js';
@@ -8,7 +8,8 @@ const L=2048*scale,SW=W*scale,SH=H*scale;
 let sky,deck,image,rails,rocks,skySource,skyReverse,zone=-1,outer,city=false,sunShade;
 // Fixed-point transmittance per metre. Blend packed RGB in two operations,
 // once per floor texel or per distant face, never the whole finished frame.
-const maxDepth=SHELF+FIELD_SPAN/2+16;
+const maxDepth=METRO_RADIUS*2+105;
+let activeRadius;
 const mist=new Uint8Array(maxDepth+1);
 let air;
 function atmosphere(zone){
@@ -119,14 +120,14 @@ function drawLandmarks(data,w,h,m,fx,fy){
 }
 export function paintArena(ctx,camera,T,t=0,skies,cast){
  const next=skies?.zone||0,isCity=!!skies?.city;
- if(!sky||skySource!==skies?.[0]||skyReverse!==skies?.[1]||zone!==next||city!==isCity){
+ if(!sky||activeRadius!==DECK_RADIUS||skySource!==skies?.[0]||skyReverse!==skies?.[1]||zone!==next||city!==isCity){
    city=isCity;atmosphere(city?3:next);
    skySource=skies?.[0];skyReverse=skies?.[1];
    const pano=panorama(skies,null,scale);sky=pixels(pano,sky);
    pano.width=pano.height=1;
  }
- if(zone!==next){
-   zone=next;levels();
+ if(activeRadius!==DECK_RADIUS||zone!==next){
+   activeRadius=DECK_RADIUS;zone=next;levels();
    if(!rails)rails=structures();
    rocks=zone?formations(zone):[];
    if(!outer)outer=new Uint32Array(SHELF*SHELF+1);
@@ -161,7 +162,7 @@ export function paintArena(ctx,camera,T,t=0,skies,cast){
      const diff=nextU-u,du=(diff>W/2?diff-W:diff< -W/2?diff+W:diff)/24,dv=(nextV-v)/24;
      const end=i+Math.min(24,w-x);
      for(;i<end;i++,x0+=dx,z0+=dz,u+=du,v+=dv){
-       if(depth>0&&x0*x0+z0*z0<R*R){
+       if(depth>0&&x0*x0+z0*z0<activeRadius*activeRadius){
          const tex=map[(((z0+FIELD_SPAN*.5)*uv)|0)*n+(((x0+FIELD_SPAN*.5)*uv)|0)];
          data[i]=haze?fade(tex,haze):tex;
        }else{

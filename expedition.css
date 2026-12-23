@@ -1,0 +1,39 @@
+/* Use the same local landscape axes for rotated Android and desktop. */
+#menu .sortieRow{position:absolute;bottom:calc(100% + .83em);right:0;display:flex;gap:.55em;white-space:nowrap;font-size:clamp(12px,min(var(--sw)*.018,var(--sh)*.032),18px)}
+#menu .sortieRow #missionsOpen{position:static;font-size:1em}
+#raidGate,#guide :is(#raidLaunch,#metroLaunch){display:inline-flex;align-items:center;justify-content:center;border:1px solid #ffbc75;border-left:3px solid #fff1bc;background:linear-gradient(110deg,#ffb462,#ff7436);color:#211303;font-size:1em;font-weight:900;gap:.44em;padding:0 .87em;min-height:max(34px,2.85em);box-shadow:0 4px 15px #03122554}
+#raidGate svg{width:1.4em;height:1.4em}
+#raidGate b{font:900 .76em system-ui;letter-spacing:.04em;padding:.12em .4em;background:#231b1b;color:#ffcf84}
+#guide :is(#raidLaunch,#metroLaunch){margin-top:.5em;border-radius:3px;vertical-align:middle}
+#guide #metroLaunch{background:#133346;color:#b8f1ff;border-color:#92d5fb}
+#raidGate:hover,#guide :is(#raidLaunch,#metroLaunch):hover{filter:brightness(1.12)}
+#game #mapView .extendedMap{grid-column:span 2;isolation:isolate;border-color:#618fa7;background:linear-gradient(90deg,#0b263b 5%,#0d283ec7 60%,#1581a366),url('district.webp') center 62%/cover}
+#game #mapView #raidChoice{border-color:#d77846;background:linear-gradient(100deg,#371913 7%,#491f14d6 50%,#7e371363),url('rift.webp') center 52%/cover}
+#game #mapView #raidChoice small{color:#ffc783}
+#game #mapView .extendedMap[aria-pressed=true]{outline:2px solid #ffb665;outline-offset:-2px}
+#tactical{pointer-events:none;position:absolute;left:max(2.2%,env(safe-area-inset-left));top:max(19%,calc(89px + env(safe-area-inset-top)));z-index:5;color:#ddf6ff;--h:clamp(30px,calc(var(--sh)*.058),45px);font:800 clamp(11px,calc(var(--sh)*.021),16px)/1.2 system-ui,sans-serif}
+#wingInfo{color:#97f7ff;text-shadow:0 1px 3px #000,0 0 8px #000;white-space:pre;margin-bottom:5px;letter-spacing:.01em}
+#tactical button{pointer-events:auto;touch-action:manipulation;color:inherit;padding:.25em .93em;background:#081828d9;min-height:var(--h);border:1px solid #85d0eb99;border-radius:3px;font-weight:800;font-size:inherit;white-space:nowrap}
+#tactical button:hover,#tactical button:active{background:#224563}
+#tactical button:disabled{color:#81949f;opacity:.7}
+#tactical #partOpen{border-left:3px solid #ffa963;color:#ffdea8}
+#tactical #squadOpen{border-left:3px solid #67e9ff;color:#b3faff}
+#tactical .tacKeys{display:flex;gap:5px}
+#tactical .tacList{position:absolute;left:0;top:calc(100% + 4px);display:grid;grid-template-columns:repeat(2,minmax(6em,1fr));padding:7px;gap:4px;border:1px solid #78b0c78c;background:linear-gradient(145deg,#0e2238f5,#07121ff5);box-shadow:0 3px 19px #020b1655;pointer-events:auto}
+#tactical .tacList b,#tactical .tacList button:last-child{grid-column:1/-1}
+#tactical .tacList b{font-size:.9em;padding:.34em .2em;color:#99ccdf}
+#tactical #order-link,#tactical #partOff{background:#94451f;color:#ffe6bb;border-color:#f79f58}
+#tactical [hidden],#tactical[hidden]{display:none!important}
+#game.shortField #tactical{top:74px;left:max(14px,env(safe-area-inset-left))}
+#game.shortField #tactical .tacList{grid-template-columns:repeat(3,1fr);left:105%;top:0}
+#game.shortField #tactical .tacList button{padding:.17em .65em}
+#game.shortField #menu .sortieRow{font-size:11px}
+#game.smallField #raidGate b{display:none}
+/* Keep both thumb zones and the entire radar hit surface clear. */
+#game.handheld #tactical{top:calc(var(--T) + 56 * var(--u));left:calc(var(--L) + 73 * var(--u));font-size:clamp(10px,calc(11 * var(--u)),14px)}
+#game.handheld #tactical button{padding:.2em .65em;min-height:clamp(31px,calc(34 * var(--u)),41px)}
+#game.handheld #tactical .tacList{left:0;top:calc(100% + 3px);grid-template-columns:repeat(3,minmax(5.5em,auto));gap:3px;padding:4px}
+#game.handheld #tactical .tacList b{display:none}
+#game.handheld #tactical .tacList button:last-child{grid-column:auto}
+#game.handheld.smallField #tactical{left:calc(var(--L) + 54px)}
+#game.handheld #wingInfo{margin-bottom:3px}

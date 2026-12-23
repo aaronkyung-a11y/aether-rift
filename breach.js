@@ -1,7 +1,8 @@
 // The same solid footprint is retired for cover, radar and navigation.
 // Keep all original city batches intact for the next sortie.
 import * as T from './three.module.js';
-import {blocks} from './city.js';
+import {blocks as activeBlocks} from './city.js';
+import {blockName} from './metro-blocks.js';
 import {crashSite,removeBlock,resetBlocks} from './cover.js';
 const V=(x,y,z)=>new T.Vector3(x,y,z);
 const ease=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
@@ -12,16 +13,19 @@ const steel=[0x354355,0x79848c,0x525869,0x826a56,0x9c9482].map(color=>
 // A left/right/front/back test always drives the suit into a real wall.
 export function streetMark(axis){
  const id=axis.x>0?1:axis.z<0?3:0;
- const b=blocks[id];
+ const b=activeBlocks[id];
  return V(b.x,0,b.z).addScaledVector(axis,-(axis.x?b.w:b.d)*.5-4.35)
 }
 export function districtDamage(city,fx,sound){
+ const blocks=city.blocks||activeBlocks;
  const gone=new Map(),impacts=[];
  const fragments=new T.Group();fragments.name='Collapsed floors';city.root.add(fragments);
  let radar=blocks;
  function shatter(hit,quiet){
+   if(blocks!==activeBlocks)return false;
    const {id,point,normal}=hit,b=blocks[id];
-   const group=city.root.getObjectByName((id<8?'Metro ':'Battery ')+id);
+   if(!b)return false;
+   const group=city.root.getObjectByName(blockName(b,id));
    if(gone.has(id)||!group||!removeBlock(id))return false;
    radar=blocks.filter((_,i)=>i!==id&&!gone.has(i));
    group.userData.breached=true;group.visible=true;
@@ -40,7 +44,7 @@ export function districtDamage(city,fx,sound){
      slab.position.copy(floor?seed:point);
      if(floor){
        slab.position.x+=offset*b.w;slab.position.z+=(rnd()-.5)*b.d;
-       slab.position.y=(n+1)*b.h/6
+       slab.position.y=b.bottom||((n+1)*b.h/6)
      }else{
        slab.position.x+=normal.z*offset*b.w;slab.position.z-=normal.x*offset*b.d;
        slab.position.y+=rnd()*1.8-.64
@@ -49,6 +53,14 @@ export function districtDamage(city,fx,sound){
      fragments.add(slab);
      record.pieces.push({slab,v,spin:(rnd()-.5)*9,delay:floor?.08*n:0,rest:false});
      slab.visible=!floor;
+   }
+   if(b.span){
+     // The two piers and span share a load path. A broken pier removes
+     // the whole crossing, including the overhead ballistic obstruction.
+     for(const [other,block] of blocks.entries())if(block.span&&!gone.has(other)){
+       const at=V(block.x,block.bottom||2.5,block.z);
+       shatter({id:other,point:at,normal},true);
+     }
    }
    fx.burst(point,'hit','#ffbd77',quiet?.6:1.1);
    fx.burst(point,'land','#bfa68f',quiet?.81:1.46);sound('crash',point);
@@ -115,7 +127,7 @@ export function districtDamage(city,fx,sound){
      group.position.set(0,0,0);group.rotation.set(0,0,0);
      group.userData.breached=false;group.visible=true
    }
-   fragments.clear();gone.clear();impacts.length=0;radar=blocks;resetBlocks()
+   fragments.clear();gone.clear();impacts.length=0;radar=blocks;resetBlocks(blocks)
  }
  return {launch,shatter,update,clear,get radar(){return radar},get count(){return gone.size}}
 }

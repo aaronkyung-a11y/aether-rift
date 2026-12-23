@@ -1,11 +1,12 @@
 // The Metro district. Distances are world metres. Only these footprints
 // participate in collision, even when the chase camera hides a facade.
 import * as T from './three.module.js';
-import {FIELD_RADIUS,DECK_RADIUS,FIELD_SPAN} from './field.js';
+import {additions,buildMetroBlock,blockName} from './metro-blocks.js';
+import {FIELD_RADIUS,DECK_RADIUS,FIELD_SPAN,metropolis} from './field.js';
 import {facade,pave} from './city-detail.js';
 import {battery,deckSurface,millFinish,steelUV,streetShadows} from './city-cover.js';
 
-export const blocks=[
+const districtBlocks=[
   [-14,11,9,10,12.6],[16,11,10,11,17.6],
   [-13,-18,10,9,16.4],[14.8,-18.5,11,10,12.7],
   [-28.5,-5,8.4,13.5,8.1],[28.6,-2.5,7.5,12,10.8],
@@ -20,7 +21,12 @@ export const blocks=[
   [-14,55,7.8,3.8,4.9],[14,-55,7.8,3.8,4.9]
 ].map(([x,z,w,d,h])=>({x,z,w,d,h}));
 
-const bypass=44,asphaltRadius=FIELD_RADIUS+6;
+// Retract the northern battery from the raid corridor without changing
+// the classic map or any of its authored mission/cover drill coordinates.
+const wideBlocks=districtBlocks.map((b,i)=>i===19?{...b,x:24}:b).concat(additions);
+export let blocks=districtBlocks;
+export function selectBlocks(){blocks=metropolis?wideBlocks:districtBlocks}
+const bypass=44;
 const railSpan=14.4;
 const PI=Math.PI,TURN=2*PI,cos=Math.cos,sin=Math.sin;
 const black=0x101925,steel=0x435668,alloy=0x8496a2,amber=0xffa23c,
@@ -55,6 +61,8 @@ const strokes={
 // accessories use the same positions, normals and colors on both paths.
 export function createCity(){
   const root=new T.Group();root.name='Metro';
+  // A cached city keeps its own topology, even after switching modes.
+  const blocks=metropolis?wideBlocks:districtBlocks,asphaltRadius=FIELD_RADIUS+6;
   let state=87023;
   function rand(a=0,b=1){state=(Math.imul(state,1664525)+1013904223)>>>0;return a+(b-a)*(state/4294967296)}
   function pick(items){return items[Math.floor(rand(0,items.length))]}
@@ -273,11 +281,11 @@ export function createCity(){
   start();
   // A tiled asphalt table avoids a single giant triangle crossing the
   // software near plane. The flight deck remains as the peripheral apron.
-  const tile=4.2,extent=Math.ceil(asphaltRadius/tile);
+  const tile=metropolis?5.2:4.2,extent=Math.ceil(asphaltRadius/tile);
   for(let i=-extent;i<extent;i++)for(let j=-extent;j<extent;j++){
     const x=(i+.5)*tile,z=(j+.5)*tile,r=Math.hypot(x,z);
     if(r>asphaltRadius)continue;
-    const avenue=Math.abs(x)<7||Math.abs(z+4.5)<6.5||Math.abs(r-bypass)<4.4||Math.abs(Math.abs(x)-22)<3&&r<35;
+    const avenue=metropolis&&(Math.abs(z-64)<5||Math.abs(r-135)<4.25)||Math.abs(x)<7||Math.abs(z+4.5)<6.5||Math.abs(r-bypass)<4.4||Math.abs(Math.abs(x)-22)<3&&r<35;
     const col=avenue?pick([0x3d4149,0x3c4149,0x3e424a,0x3b4047]):pick([0x454d55,0x474f57,0x454e55]);
     ground.top(x,.009,z,tile,tile,col,'road');
   }
@@ -339,7 +347,34 @@ export function createCity(){
     const limit=FIELD_RADIUS-.4;
     marking(sin(a)*limit,cos(a)*limit,4.72,.14,ochre,a);
   }
-  streetShadows(blocks,quad);
+  if(metropolis){
+    // Parallel 254m half-ring feeder past the blue tunnel markers.
+    for(let i=-31;i<32;i++){
+      const x=i*4;
+      if(Math.abs(x)<7)continue;
+      for(const side of [-1,1]){
+        ground.top(x,.018,64+side*4.2,3.91,.148,paint);
+        ground.top(x,.018,64+side*2.23,2.06,.12,0x9faaa9)
+      }
+      ground.top(x,.018,64,3.86,.15,ochre)
+    }
+    // Northbound runway and the high-speed ring both point back toward
+    // downtown. Gaps in the transverse markers leave the slip roads open.
+    for(let i=0;i<160;i++){
+      const a=TURN*i/160,b=TURN*(i+1)/160;
+      if(Math.abs(sin(a))<.068||Math.abs(cos(a)+.035)<.074)continue;
+      for(const side of [-1,1])arc(a,b,135+side*4.24,.24,paint);
+      arc(a,a+(b-a)*.64,135,.16,ochre)
+    }
+    for(const side of [-1,1]){
+      const lane=frame(0,0,side<0?PI:0);
+      for(let n=0;n<9;n++)for(const sign of [-1,1]){
+        const x=sign*4.82,z=66+n*6;
+        lane.top(x,.03,z,.52,2.3,sign<0?0x4ea5a9:ochre)
+      }
+    }
+  }
+  streetShadows(blocks.filter(b=>!b.bottom),quad);
   const roads=finish('Crossroads'),street=roads.getObjectByName('Crossroads-road');
   const shadows=roads.getObjectByName('Crossroads-shade');
   shadows.visible=false;
@@ -475,8 +510,10 @@ export function createCity(){
   for(let i=0;i<8;i++)tower(blocks[i],i);
   for(let i=8;i<blocks.length;i++){
     start();
-    battery(frame,quad,blocks[i],i);
-    finish('Battery '+i,{...blocks[i],deck:true});
+    const b=blocks[i];
+    if(b.kind)buildMetroBlock(frame,b,i);
+    else battery(frame,quad,b,i);
+    finish(blockName(b,i),{...b,deck:true});
   }
   // Sparse towers outside the navigable rim keep the sunset in view.
   for(let i=0;i<18;i++){
@@ -601,6 +638,7 @@ export function createCity(){
   // Clip only the groups touching the swept camera-to-cockpit segment.
   // The physics boxes above stay fixed while an occluding tower is hidden.
   function obscures(b,eye,hero,margin){
+    if(b.bottom&&Math.max(eye.y,hero.y+1.12)<b.bottom-.16)return false;
     const halfX=b.w*.5+margin,halfZ=b.d*.5+margin;
     const ex=eye.x-b.x,ez=eye.z-b.z;
     if(Math.abs(ex)<halfX+1.48&&Math.abs(ez)<halfZ+1.48&&eye.y<b.h+.74+margin)return true;
@@ -704,5 +742,5 @@ export function createCity(){
     root.updateMatrixWorld(true);
   }
   root.updateMatrixWorld(true);
-  return {root,update};
+  return {root,update,blocks};
 }
