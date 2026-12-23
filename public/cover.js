@@ -4,7 +4,32 @@ import {blocks} from './city.js';
 import {bound,SPAWN_RADIUS,ENEMY_RADIUS} from './field.js';
 import {Vector3} from './three.module.js';
 const V=(x=0,y=0,z=0)=>new Vector3(x,y,z),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const walls=blocks.map(({x,z,w,d,h})=>({l:x-w/2,r:x+w/2,f:z-d/2,b:z+d/2,h}));
+const solids=blocks.map(({x,z,w,d,h},id)=>({id,l:x-w/2,r:x+w/2,f:z-d/2,b:z+d/2,h}));
+let walls=solids;
+export function resetBlocks(){
+ if(walls!==solids){walls=solids;graphs.clear()}
+}
+export function removeBlock(id){
+ if(!walls.some(w=>w.id===id))return false;
+ walls=walls.filter(w=>w.id!==id);graphs.clear();return true
+}
+// Impact time of a swept chassis, excluding walls below its feet.
+export function crashSite(p,axis,reach,radius){
+ if(!enabled||axis.lengthSq()<.001||reach<=0)return null;
+ const a=p.clone();a.y+=.18;
+ const b=a.clone().addScaledVector(axis,reach);
+ let first=2,wall;
+ for(const w of walls){
+   const t=entry(a,b,w,radius);
+   if(t>=first||t>1)continue;
+   const contact=a.clone().lerp(b,t);
+   const x=clamp(contact.x,w.l,w.r),z=clamp(contact.z,w.f,w.b);
+   const normal=V(contact.x-x,0,contact.z-z).normalize();
+   if(normal.dot(axis)>-.42)continue;
+   first=t;wall={id:w.id,distance:t*reach,point:V(x,Math.min(w.h-.12,p.y+2.9),z),normal}
+ }
+ return wall
+}
 let enabled=false;
 export {enabled as cityEnabled};
 export function setCity(v){enabled=v}

@@ -54,6 +54,8 @@ export function rocketRack(){
    let n=0;
    const m=camera.matrixWorld.elements,focus=camera.projectionMatrix.elements[5]*.5;
    for(const list of [missiles,remote])for(const shot of list){
+     // Never reuse a hot nozzle coordinate from a previous camera angle.
+     shot.lit=false;
      if(shot.age<=0||blocked(shot.p,player))continue;
      const p=shot.p,d=(m[12]-p.x)*m[8]+(m[13]-p.y)*m[9]+(m[14]-p.z)*m[10];
      if(d<2.8)continue;
@@ -69,7 +71,7 @@ export function rocketRack(){
      body.quaternion.setFromUnitVectors(axis,direction);
      body.rotateZ(shot.age*1.7);
      (shot.nozzle??=new Vector3()).copy(p).addScaledVector(direction,bell*scale);
-     shot.radius=scale;
+     shot.radius=scale;shot.lit=true;
    }
    for(let i=n;i<group.children.length;i++)group.children[i].visible=false;
    group.visible=n>0;

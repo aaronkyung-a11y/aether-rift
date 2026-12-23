@@ -176,7 +176,12 @@ export function makeWrecks(T,scene,fx,play){
     const roll=s*(.15*fail+swing)-.27*w.local.x*kick;
     frame.quaternion.copy(w.rest).multiply(qFall.setFromEuler(angle.set(lean,yaw,roll,'YXZ')));
     pivotOffset.set(0,w.hips,0).applyQuaternion(frame.quaternion);
-    const move=w.travel.clone().multiplyScalar(momentum);
+    // A high-energy wall strike has an actual contact time. The wreck
+    // coasts to the wall, then decelerates as the lower floors buckle.
+    const ram=w.ram;
+    const move=ram?ram.axis.clone().multiplyScalar(w.age<ram.at?
+      ram.distance*w.age/ram.at:ram.distance+ram.yield*(1-Math.exp(-11*(w.age-ram.at)))):
+      w.travel.clone().multiplyScalar(momentum);
     const skid=vecToWorld(w,-s*(.17*fail+.44*drop),0,-.23*tilt-.48*drop).multiplyScalar(w.scale);
     frame.position.x=move.x+skid.x-pivotOffset.x;
     frame.position.z=move.z+skid.z-pivotOffset.z;

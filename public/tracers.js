@@ -2,6 +2,7 @@ import {SHOT_REACH} from './field.js';
 // Ordnance is drawn after the dimmed particle layer, before the reticle.
 // One live round maps to one silhouette, independent of the physics tick rate.
 import {Vector3} from './three.module.js';
+import {makeArmorSparks} from './armor-sparks.js';
 import {rocketRack} from './rockets.js';
 import {blocked} from './cover.js';
 
@@ -23,7 +24,7 @@ export function rememberFlight(m,dt){
 }
 
 export function makeTracers(falloff){
- const pulses=[],remote=[],vec=new Vector3(),rack=rocketRack();
+ const pulses=[],remote=[],vec=new Vector3(),rack=rocketRack(),sparks=makeArmorSparks();
  // Twin cannon and drone hits register immediately. The tracer lingers
  // independently, without changing fire cadence, heat or the damage frame.
  function tracer(from,to,kind,hostile=false){
@@ -46,6 +47,7 @@ export function makeTracers(falloff){
    }
  }
  function update(dt){
+   sparks.update(dt);
    for(const list of [pulses,remote]){
      let live=0;
      for(const m of list){
@@ -139,29 +141,35 @@ export function makeTracers(falloff){
  function vapor(m,p,palette,r){
    if(!m.trail)return;
    let next=p;
+   const skip=m.nozzle.distanceToSquared(m.p);
    for(let i=m.trail.length-1;i>=0;i--){
-     const v=m.trail[i],u=(m.age-v.t)/(soft?.15:.265);
-     if(m.nozzle&&v.distanceToSquared(m.p)<m.nozzle.distanceToSquared(m.p))continue;
+     const v=m.trail[i],u=clamp((m.age-v.t)/(soft?.16:.30),0,1);
      if(u>=1)break;
+     if(v.distanceToSquared(m.p)<skip)continue;
      const prev=project(v);
      if(!inView(prev)||hypot(next.x-prev.x,next.y-prev.y)>span*.28)break;
+     // The wake broadens and rises as it cools. Each sample retains its
+     // own phase, so slowing the game never causes the smoke to flicker.
+     const phase=v.t*45+v.x*.41+v.z*.17;
+     const drift=u*u*r,eddy=drift*Math.sin(phase);
+     prev.x+=eddy*1.25;prev.y-=drift*(2.85+.8*Math.cos(phase));
      c.beginPath();c.moveTo(prev.x,prev.y);c.lineTo(next.x,next.y);
      if(!soft){
        c.strokeStyle='#283344';c.globalAlpha=(1-u)*.28;
        c.lineWidth=r*(1.35+u*1.8);c.stroke();
      }
-     c.strokeStyle=u<.24?palette.hot:'#e4ecf0';c.globalAlpha=.60*(1-u);
+     c.strokeStyle=u<.24?palette.hot:'#e4ecf0';c.globalAlpha=(soft?.50:.60)*(1-u);
      c.lineWidth=r*(.65+u);c.stroke();
      if(!soft){
-       const radius=r*(1.2+u*3.2);
-       c.globalAlpha=.34*(1-u);
-       c.drawImage(falloff('#e5ebf0'),prev.x-radius,prev.y-radius,2*radius,2*radius);
+       const radius=r*(1.14+u*3.3);
+       c.globalAlpha=.31*(1-u);
+       c.drawImage(falloff('#e5ebf0'),prev.x-radius+eddy,prev.y-radius,2*radius,2*radius);
      }
      next=prev;
    }
  }
  function rocket(m,hostile){
-   if(m.age<=0||!m.nozzle)return;
+   if(m.age<=0||!m.lit||!m.nozzle)return;
    const p=project(m.nozzle),tip=project(m.p);
    if(!inView(p)||!tip)return;
    const dx=tip.x-p.x,dy=tip.y-p.y;
@@ -170,16 +178,27 @@ export function makeTracers(falloff){
    vapor(m,p,plume,r);
    // Exhaust points away from the lens when the seeker faces us.
    if(side<.24&&p.d>tip.d)return;
-   const length=r*(2+11*side)*(1+.09*Math.sin(76*m.age));
+   // Motor ignition follows the pod's 140 ms launch arc. The longer
+   // booster plume contracts into a narrower train of shock diamonds.
+   const boost=clamp((.26-m.age)/.12,0,1);
+   const length=r*(2+side*(11+5*boost))*(1+.06*Math.sin(76*m.age));
+   const spread=r*(.81+.24*boost),intensity=soft?.79:1;
    c.save();c.translate(p.x,p.y);c.rotate(Math.atan2(dy,dx));
    if(!soft){
-     c.globalAlpha=.89;
-     c.drawImage(falloff(plume.edge),-length*1.2,-r*3.6,length*1.62,r*7.2);
-     c.drawImage(falloff(plume.hot),-r*3.9,-r*3.9,r*7.8,r*7.8);
+     c.globalAlpha=.66;
+     c.drawImage(falloff(plume.edge),-length*1.2,-r*2.8,length*1.4,r*5.6);
    }
-   facet(plume.edge,.83,0,-r*.77,-length,0,0,r*.77);
-   facet(plume.hot,.95,0,-r*.66,-length*.31,-r*.52,-length*.86,0,-length*.31,r*.5,0,r*.66);
-   facet(plume.core,1,0,-r*.56,-length*.62,0,0,r*.56);
+   facet(plume.edge,.82*intensity,0,-r*.72,-length*.23,-spread,-length,0,
+     -length*.23,spread,0,r*.72);
+   facet(plume.hot,.94*intensity,0,-r*.57,-length*.25,-spread*.76,-length*.91,0,
+     -length*.25,spread*.76,0,r*.57);
+   facet(plume.core,intensity,0,-r*.51,-length*.19,-r*.38,-length*.32,0,
+     -length*.19,r*.38,0,r*.51);
+   if(side>.26){
+     const cell=hostile?'#ffe6ab':'#fff8c4';
+     facet(cell,.93*intensity,-length*.31,0,-length*.45,-r*.43,-length*.61,0,-length*.45,r*.43);
+     if(!soft)facet(cell,.77,-length*.60,0,-length*.69,-r*.25,-length*.82,0,-length*.69,r*.25);
+   }
    c.restore();
  }
  function place(scene,camera,player,missiles){
@@ -187,11 +206,12 @@ export function makeTracers(falloff){
    return rack.place(scene,camera,player,missiles,remote);
  }
  function draw(ctx,camera,player,danger,missiles,reflections,reduced=false){
-   if(!danger.length&&!missiles.length&&!reflections.length&&!pulses.length&&!remote.length)return;
+   if(!danger.length&&!missiles.length&&!reflections.length&&!pulses.length&&!remote.length&&!sparks.active)return;
    c=ctx;w=c.canvas.width;h=c.canvas.height;span=min(w,h);soft=reduced;
    if(!(span>0))return;
    matrix=camera.matrixWorld.elements;focal=camera.projectionMatrix.elements[5]*h*.5;
    c.save();c.lineCap='round';c.globalCompositeOperation='source-over';
+   sparks.draw(c,player,project,inView,span,soft,facet);
    for(const m of pulses)pulse(m);
    for(const m of missiles)if(!blocked(m.p,player))rocket(m,false);
    for(const m of reflections)if(!blocked(m.p,player))round(m,false);
@@ -199,5 +219,5 @@ export function makeTracers(falloff){
    for(const m of danger)if(!blocked(m.p,player))round(m,true);
    c.restore();
  }
- return {tracer,salvo,update,place,draw,clear(){pulses.length=remote.length=0;rack.hide()}};
+ return {tracer,salvo,armor:sparks.emit,update,place,draw,clear(){pulses.length=remote.length=0;rack.hide();sparks.clear()}};
 }

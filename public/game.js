@@ -13,6 +13,10 @@ import {nextThreat} from './threats.js';
 import {setArmorLight} from './armor-light.js';
 import {spatialCue} from './acoustics.js';
 import {makeCasings} from './casings.js';
+import {damagePart,makePartDebris} from './subsystems.js';
+import {districtDamage,streetMark} from './breach.js';
+import {crashSite} from './cover.js';
+import {ignition,followWreck} from './finale.js';
 import {IMPACT,impactView} from './impact-view.js';
 import {contacts,cycle,tacticalRadar} from './sensors.js';
 import {noteHit,drawBearings} from './bearings.js';
@@ -67,14 +71,14 @@ import {choreography,TOUCHDOWN} from './assembly.js';
 import {makeSignatures} from './signature.js';
 import {measure,pointerDelta,exitField,reverseField} from './viewport.js';
 import {cinematic} from './cine.js';
-const shards=makeShards(T,scene);
+const shards=makeShards(T,scene),partDebris=makePartDebris(scene);
 const casings=makeCasings(T,scene,point=>audio.sfx('casing',stereo(point)));
 const wrecks=makeWrecks(T,scene,fx,(cue,p)=>audio.sfx(cue,stereo(p)));
 const sig=makeSignatures(T),fireLight=new T.PointLight(0xff752a,0,8,.55);
 let skies=[],panels=[],difficulty=1,drag=null,pitch=.18,shocks=[],trip=-1,zone=0,landscapes=[],vents=[],zoneClock=0,eruption=0,warp=0;
 const retY=.43,levels=['일반','베테랑','에이스'];
 let operation=makeOperation(-1),wave=operation[0],firstRound=1,firstDrill=1;
-let district;
+let district,ruins;
 const loadImage=async url=>{try{const pic=new Image();pic.src=url;await pic.decode();return pic}catch{return null}};
 export const ready=Promise.all(['sky1.webp','sky2.webp','frost1.webp','frost2.webp','lava1.webp','lava2.webp','lyra-link.webp','kael-link.webp','rhea-link.webp','sol-link.webp','district.webp','dunes.webp','squall.webp','luna.webp','rift.webp'].map(loadImage)).then(list=>{
  landscapes=[0,1,2].map(i=>Object.assign(list.slice(i*2,i*2+2),{zone:i}));panels=list.slice(6,10);
@@ -84,7 +88,7 @@ export const ready=Promise.all(['sky1.webp','sky2.webp','frost1.webp','frost2.we
 function battlefield(round){
  wave=operation[round-1];zone=wave.zone;
  setCity(zone===3);
- if(zone===3&&!district){district=createCity();scene.add(district.root)}
+ if(zone===3&&!district){district=createCity();scene.add(district.root);ruins=districtDamage(district,fx,(cue,p)=>audio.sfx(cue,stereo(p)))}
  if(district)district.root.visible=zone===3;
  skies=landscapes[zone]||Object.assign([],{zone:zone===3?0:zone,city:zone===3});zoneClock=0;eruption=4.1;vents=[];
  $('zoneName').textContent=zoneNames[zone];$('zoneName').style.color=zoneColors[zone]
@@ -293,7 +297,7 @@ function cancelCharge(){
 function clearInput(){scope.reset();if(s)s.buffer=0;cancelCharge();drag=triggerDrag=null;aimGrace=0;releaseHold=refineAim=false;keys.clear();keyboard.clear();pressEvents.clear();resetStick();document.querySelectorAll('.down').forEach(b=>b.classList.remove('down'))}
 function clean(){
  caution.clear();
- wrecks.clear();shards.clear();casings.clear();
+ wrecks.clear();shards.clear();casings.clear();partDebris.clear();ruins?.clear();
  for(const unit of [hero,body,...hostiles.map(e=>e.mesh)])if(unit)scene.remove(unit);
  hostiles=[];missiles=[];danger=[];labels=[];target=boss=null;fx.clear();sig.clear();shocks=[];clearInput();
  $('cutin').classList.remove('run');$('announcer').classList.remove('show');$('damage').style.opacity=0;
@@ -319,7 +323,7 @@ export function start(spec,id,level=1,map=-1,link=null,from=1,careerEnabled=fals
  $('pause').setAttribute?.('aria-label',duel?'대전 메뉴':'일시 정지');
  trip=(map===TRAINING&&(duel||id!==0))||(map===COVER&&(duel||id!==2))?-1:map;
  const job=special===true&&!duel?newMission(trip):null;
- operation=job?[job.wave]:makeOperation(trip===TRAINING||trip===COVER?3:trip===TIMED||trip===IMPACT||trip===RANGE?0:trip);
+ operation=job?[job.wave]:makeOperation(trip===TRAINING||trip===COVER||trip===IMPACT&&from===2?3:trip===TIMED||trip===IMPACT||trip===RANGE?0:trip);
  const run=careerEnabled?beginSortie(spec,id,trip,duel,level):null;
  if(run)spec=run.pilot;
  firstRound=trip===-1&&[4,7,10].includes(from)?from:1;
@@ -358,7 +362,7 @@ export function start(spec,id,level=1,map=-1,link=null,from=1,careerEnabled=fals
  }else if(trip===IMPACT){
    mode='impact';$('sync').hidden=true;hero.visible=body.visible=false;
    camera.fov=40;camera.updateProjectionMatrix();
-   s.explained=true;audio.mode('battle');showcase.start('Left')
+   s.breach=from===2;s.explained=true;audio.mode('battle');showcase.start('Left',s.breach)
  }else if(duel||trip===TRAINING||trip===COVER)engage();
  else {audio.mode('sync');audio.sfx('deploy')}
  schedule();
@@ -482,8 +486,8 @@ function spawn(round){
  stage=round;waitWave=0;phase=0;battlefield(round);
  const jumped=round!==firstRound&&trip===-1;
  if(jumped){
-  wrecks.clear();shards.clear();casings.clear();sig.clear();fx.clear();labels=[];
-  s.reflect=[];s.bearings=[];s.environmentHit=0;s.vy=0;s.bossDeath=s.lastWreck=s.slashGoal=s.impact=null;s.lock=s.slash=s.boostKick=s.chain=0;
+  wrecks.clear();shards.clear();casings.clear();partDebris.clear();ruins?.clear();sig.clear();fx.clear();labels=[];
+  s.reflect=[];s.bearings=[];s.environmentHit=0;s.vy=0;s.bossDeath=s.lastWreck=s.finale=s.slashGoal=s.impact=null;s.lock=s.slash=s.boostKick=s.chain=0;
   s.v.set(0,0,0);s.kick.set(0,0,0);s.inv=.75;
   here().set(0,0,13);hero.rotation.y=PI;yaw=0;pitch=camera.aspect<.92?.202:.18;
  }
@@ -633,18 +637,20 @@ function rangeStep(dt){
  if(s.firing)fire(elapsed);
  coolBarrels(dt,shooting)
 }
-export function startImpact(spec,id){
- start({...spec,crit:0},id,1,IMPACT)
+export function startImpact(spec,id,city=false){
+ start({...spec,crit:0},id,1,IMPACT,null,city?2:1)
 }
 const showcase=impactView($,camera,{
- spawn(){
+ spawn(dir){
    clean();freeze=clock=0;
-   s.score=s.kills=s.breaks=0;
-   here().set(0,0,14);
+   s.lastWreck=s.finale=null;
+   s.score=s.kills=s.breaks=s.partBreaks=0;
+   const mark=s.breach?streetMark(dir):V();
+   here().copy(mark).addScaledVector(s.breach?dir:V(0,0,-1),-14);
    const e=enemy(V(),false,0);
-   e.mesh.position.set(0,0,0);e.mesh.rotation.y=0;
+   e.mesh.position.copy(mark);e.mesh.rotation.y=0;
    e.hp=e.max=850;e.cd=e.reboost=Infinity;
-   fx.clear();poseEnemy(e,1/75,V(),false,0);
+   fx.clear();poseEnemy(e,1/75,mark,false,0);
    return e
  },
  fire(e,dir,round){
@@ -656,12 +662,18 @@ const showcase=impactView($,camera,{
    audio.sfx('rail',stereo(from));
    hurt(e,round?480:420,true,'charged',point,dir)
  },
+ collapsed:()=>ruins?.count,
  resume:schedule,
  exit:()=>$('home').onclick()
 });
+function updateEffects(dt){
+ fx.update(dt);sig.update(dt);wrecks.update(dt);shards.update(dt);casings.update(dt);
+ partDebris.update(dt);ruins?.update(dt);
+ if(s.finale?.())s.finale=null
+}
 function advanceShowcase(e,dt){
  clock+=dt;worldTime+=dt;
- fx.update(dt);sig.update(dt);wrecks.update(dt);shards.update(dt);casings.update(dt);
+ updateEffects(dt);
  if(!e.alive)return;
  if(e.breakTime>0)stepEnemies(dt);
  else poseEnemy(e,dt,e.mesh.position.clone(),false,0)
@@ -1047,7 +1059,8 @@ function hurt(e,n,extra=false,kind='normal',contact=null,travel=null){
    return
  }
  if(awaitingPose())return;
- const armor=duel?armorFactor(duel):1;
+ const armor=duel?armorFactor(duel):kind==='environment'?1:(e.parts?.armor??1);
+ const destructible=!duel&&kind!=='environment'&&(trip>=-1||s.breach);
  if(!armor){fx.burst(center(e),'sync',duel.rival.tint,.4);audio.sfx('deflect',stereo(e.mesh.position));return}
  const melee=kind==='blade',strong=melee||kind==='perfect'||kind==='charged';
  const critical=!duel&&!e.drill&&kind!=='environment'&&Math.random()<pilot.crit/100;
@@ -1065,6 +1078,21 @@ function hurt(e,n,extra=false,kind='normal',contact=null,travel=null){
    // The last section of training armour opens only on the linked finisher.
    e.hp=s.cut?.finisher&&kind==='blade'?0:Math.max(1,e.hp-damage);
  }else e.hp-=damage;
+ if(travel&&!melee&&kind!=='environment'){
+   const glance=armor<1||front&&!exposed&&!critical&&!strong;
+   if(glance||kind==='charged'||kind==='perfect'||kind==='round'&&(critical||exposed))
+     sig.armor(impact,dir,glance?'glance':'pierce',e.size,softEffects,glance?V(sin(e.mesh.rotation.y),0,cos(e.mesh.rotation.y)):null)
+ }
+ if(destructible&&e.hp>0){
+   const hit=damagePart(e,impact,dir,damage,kind,critical,extra);
+   if(hit){
+     if(!softEffects)partDebris.release(hit,dir);
+     fx.contact('break',hit.point,dir,e.big?1:.65,zone);
+     audio.sfx('rupture',stereo(hit.point));
+     s.partBreaks=(s.partBreaks||0)+1;
+     e.loss=hit.label+' 파손 · '+hit.effect;e.lossUntil=clock+1.65
+   }
+ }
  // Let a string of light rounds push the same mass. Never restart a
  // full-body stagger every 83 ms or interrupt a critical reaction.
  const sustained=kind==='round'&&!featured&&clock<(e.flinchUntil||0);
@@ -1130,7 +1158,12 @@ function hurt(e,n,extra=false,kind='normal',contact=null,travel=null){
   e.alive=false;
   if(e.big)s.bossDeath=e.mesh.position.clone();
   const casualty=wrecks.begin(e.mesh,dir,e.big,false,critical,impact);
-  if(e.big)s.lastWreck=casualty;
+  if(casualty&&zone===3&&destructible)
+    ruins.launch(casualty,e,dir,s.breach?8:e.big?7.6:strong||critical?6.4:3.8,softEffects);
+  if(e.big||s.breach){
+    s.lastWreck=casualty;
+    if(casualty&&destructible&&!softEffects)s.finale=ignition(casualty,fx,shards,pilot.tint,(cue,p)=>audio.sfx(cue,stereo(p)))
+  }
   s.kills++;s.score+=e.big?5500:700;
   fx.burst(center(e),'hit','#ff962e',e.big?1.36:.85);audio.sfx('explode',stereo(e.mesh.position));pulse(e.big?.48:.17,e.big?.42:.1);freeze=Math.max(freeze,e.big?.123:.049);
   if(e===target){target=null;refineAim=false;s.lock=0;aimGrace=.19;s.levelTime=.82}if(e.big){$('bossHud').hidden=true;boss=null;for(const a of hostiles)if(a.alive){a.alive=false;wrecks.begin(a.mesh,center(a).sub(center(e)),false,false);s.kills++}target=null}
@@ -1163,6 +1196,7 @@ function take(n,pos,source,projectile=null,origin=source?.mesh?.position){
    text='탄환 반사';
   }
   attackCue('counter');s.parry=0;s.inv=.48;s.missile=.9;s.od=Math.min(100,s.od+15);s.perfect=.84;
+  if(projectile?.v)sig.armor(hit,projectile.v,'glance',1,softEffects);
   fx.contact('parry',hit,dir,tight?1:.78,zone);
   audio.contact('parry',tight?1:.82,index,zone,stereo(hit));
   if(!duel)freeze=Math.max(freeze,softEffects?.027:tight?.083:.052);
@@ -1645,6 +1679,7 @@ function tryBoost(e,dist,norm,side){
  if(orders&&orders.dodge){orders.evade=0;orders.label='회피'}
  e.boostCount++;e.side=best.sign;
  e.reboost=(e.style===2?1.94:e.big?(phase?2.9:4.25):e.ace?2.78:e.scout?2.26:e.heavy?5.28:3.87)+rand(0,.73)+[.64,0,-.42][difficulty];
+ e.reboost*=e.parts?.boost??1;
  e.cd=Math.max(e.cd,duration+.16);
  if(dist<24)audio.sfx('jet',stereo(origin));
  if(origin.y<.34)fx.burst(addY(origin,.12),'boost','#bcb8ac',.49)
@@ -1706,7 +1741,11 @@ function stepEnemies(dt){
       contact.y=Math.max(p.y+.1,Math.min(contact.y,groundAt(contact.x-normal.x*.03,contact.z-normal.z*.03)-.06));
       impactMotion(e.mesh,normal,clamp(speed/11,.32,1));
       fx.burst(contact,'hit','#ffb438',clamp(.41+speed/13,.42,1.16));
-      audio.sfx('cut',stereo(contact))
+      audio.sfx('cut',stereo(contact));
+      if(speed>=6&&zone===3&&trip>=-1&&!duel){
+        const hit=crashSite(p,normal.clone().negate(),.33,e.radius);
+        if(hit)ruins.shatter(hit,softEffects)
+      }
     }
     poseEnemy(e,dt,oldP,p.y>.14,0);
     if(e.breakTime<=0)e.wallSpark=false;
@@ -1748,7 +1787,7 @@ function stepEnemies(dt){
   }
   if(e.tele>0){
     const follow=e.attack!==SIGNATURE&&e.tele>e.wait*(e.attack===0?.27:e.attack===1?.49:.62);
-    if(follow){const lead=e.attack===0?Math.min(.72,dist/(45*ROUND_SPEED)):.16;const prediction=playerCenter().addScaledVector(s.v,lead*[.52,.85,1][difficulty]);e.aim.lerp(prediction,1-Math.exp(-dt*14))}
+    if(follow){const lead=e.attack===0?Math.min(.72,dist/(45*ROUND_SPEED)):.16;const prediction=playerCenter().addScaledVector(s.v,lead*[.52,.85,1][difficulty]);e.aim.lerp(prediction,1-Math.exp(-dt*14*(e.parts?.aim??1)))}
     if(e.attack===4)e.aim=addY(p,.1);
     e.tele=Math.max(0,e.tele-dt);
     if(!e.tele){
@@ -1792,7 +1831,8 @@ function stepEnemies(dt){
         }
         audio.sfx(e.big?'heavy':'enemy',stereo(from));fx.burst(from,'muzzle','#ff4725',e.big?1.8:.85);
       }
-      e.cd=e.attack===SIGNATURE?(phase?1.32:1.55):tactic?e.hunterCooldown:(e.sniper?1.96:e.scout?1.31:e.heavy?1.92:e.big?(phase?.37:.7):e.ace?1.51:rand(1.21,1.91)+(stage===1?.21:0))*[1.3,1,.8][difficulty];e.side*=-1;
+      e.cd=e.attack===SIGNATURE?(phase?1.32:1.55):tactic?e.hunterCooldown:(e.sniper?1.96:e.scout?1.31:e.heavy?1.92:e.big?(phase?.37:.7):e.ace?1.51:rand(1.21,1.91)+(stage===1?.21:0))*[1.3,1,.8][difficulty];
+      e.cd*=e.parts?.cycle??1;e.side*=-1;
     }
   }else if(e.rush<=0){
     const o=e.orders;
@@ -1804,7 +1844,7 @@ function stepEnemies(dt){
     // Fade into pursuit at long range, with less circling. Do not change
     // strafing speeds or attack timing within the normal combat envelope.
     const pursuit=ease((dist-38)/34);
-    const speed=(tactic?tactic.speed:(e.big?5.45:e.ace?8.72:e.heavy?3.88:e.scout?9.04:e.sniper?5.6:5.83)*[.81,1,1.13][difficulty])*(1+.62*pursuit);
+    const speed=(tactic?tactic.speed:(e.big?5.45:e.ace?8.72:e.heavy?3.88:e.scout?9.04:e.sniper?5.6:5.83)*[.81,1,1.13][difficulty])*(1+.62*pursuit)*(e.parts?.speed??1);
     const approach=clamp((dist-(o?o.ideal:tactic?tactic.ideal:e.big?12:e.ace?7:e.scout?12:e.sniper?25:15))/7,-1,1);
     if(route)p.add(route.clone().sub(p).setY(0).clampLength(0,dt*speed));
     else{
@@ -2003,6 +2043,7 @@ function hud(aligned=laserPreview()){
  $('time').textContent=timeLabel(s.job?Math.ceil(s.job.remaining):trip===TIMED?Math.ceil(s.remaining):duel?Math.ceil(Math.max(0,300-(performance.now()-duel.started)/1000)):clock);
  if(s.job)$('objective').textContent=boss?.attack===SIGNATURE&&boss.tele>0&&boss.pattern?boss.pattern.name:missionStatus(s.job);
  else if(trip===COVER)coverHUD();
+ else if(target?.alive&&target.lossUntil>clock&&!(boss?.tele>0&&boss.attack===SIGNATURE))$('objective').textContent=target.loss;
  else $('objective').textContent=trip===TRAINING?trainingGoal(s,usingTouch,waitWave,awaitSwitch()):trip===TIMED?s.kills+'기 격파  ·  '+(waitWave?'재정비':hostiles[0]?.label||'대기'):duel?awaitingPose()?'상대 연결 중':duel.rival.name+'  ·  장갑 '+Math.ceil(duel.unit.hp*100/duel.unit.max)+'%':waitWave?'장갑 복구 중':boss?boss.attack===5&&boss.tele>0&&boss.pattern?boss.pattern.name:wave.boss.ko+(phase?' · 과부하':s.run?' · '+payout(true,difficulty).credits+' CR':' 격파'):'적 기체 섬멸  ·  잔여 '+hostiles.length+'기';
  $('hpText').textContent=s.hp+' / '+pilot.hp;$('health').style.width=(s.hp*100/pilot.hp)+'%';$('health').style.background=s.hp<pilot.hp*.3?'#ff584b':'';
  $('energy').style.width=s.en+'%';$('energyText').textContent=s.exhausted?'충전 중':Math.ceil(s.en)+'%';
@@ -2035,7 +2076,7 @@ function hud(aligned=laserPreview()){
  $('ultStatus').textContent=trip===TRAINING?'—':s.ult>0?s.ult.toFixed(1)+'s':s.od>=100?'READY':Math.floor(s.od)+'%';
  $('ultBtn').style.setProperty('--charge',(s.ult>0?s.ult/s.duration*100:s.od)+'%');$('ultBtn').classList.toggle('charged',s.od>=100||s.ult>0);
  if(boss){const hp=Math.max(0,boss.hp/boss.max*100);$('bossHp').style.width=hp+'%';$('bossHpText').textContent=Math.ceil(hp)+'%'}
- scope.paint(radarContacts(),target,here(),yaw,zone===3?blocks:[],clock,s.pursuit>0)
+ scope.paint(radarContacts(),target,here(),yaw,zone===3?(ruins?.radar||blocks):[],clock,s.pursuit>0)
 }
 function warnings(){
  const h=overlay.height,scale=clamp(h/640,.78,1.48);
@@ -2272,7 +2313,7 @@ function draw(dt){
  for(const r of cast)if(r.isObject3D)r.ground=zone===3?groundAt(r.position.x,r.position.z,r.position.y+.02):0;
  if(zone===3){
    const close=mode==='fight'&&target?.alive&&flatDist(here(),target.mesh.position)<13&&!blocked(playerCenter(),center(target));
-   district.update(camera,focus||here(),worldTime,!!cpu,hostiles,cast,close?addY(center(target),-1.12):null)
+   district.update(camera,focus||(mode==='impact'?showcase.focus:null)||here(),worldTime,!!cpu,hostiles,cast,close?addY(center(target),-1.12):null)
  }
  const rockets=sig.placeRockets(scene,camera,playerCenter(),mode==='fight'?missiles:null);
  if(!cpu){
@@ -2283,7 +2324,7 @@ function draw(dt){
  }
  if(cpu){
    if(rockets?.visible)roots.push(rockets);
-   roots.push(...casings.roots());
+   roots.push(...casings.roots(),...partDebris.roots());
    for(const r of roots)r.updateMatrixWorld(true);
    const sunShade=paintArena(cpu,camera,T,worldTime,skies,cast);shadows(cast);
    if(zone===3){district.root.updateMatrixWorld(true);roots.push(district.root)}
@@ -2362,7 +2403,7 @@ function frame(now){
    if(showcase.running){scheduled=true;requestAnimationFrame(frame)}
    return
  }
- worldTime+=dt;fx.update(dt);sig.update(dt);wrecks.update(dt);shards.update(dt);casings.update(dt);
+ worldTime+=dt;updateEffects(dt);
  for(const label of labels)label.life-=dt;labels=labels.filter(a=>a.life>0);
  if(mode==='range'){
    const steps=Math.ceil(dt*90);
@@ -2423,6 +2464,7 @@ function endCamera(){
  camera.position.z+=(look.z-pivot.z)*travel;
  camera.position.y+=((s.won?7.2:4.4)-(s.won?3.13:1.44)*glide-eye.y-.83*drop)*travel;
  camera.lookAt(look);camera.quaternion.slerp(r.rot,1-ease(at/.68));
+ if(!duel&&s.won&&w.big&&!softEffects)followWreck(camera,look,w,at);
  camera.updateMatrixWorld()
 }
 function result(){
@@ -2477,6 +2519,7 @@ function result(){
  $('restart').textContent=retryLabel();
  let best=s.score;try{best=Math.max(Number(localStorage.getItem(bestKey))||0,s.score);localStorage.setItem(bestKey,best)}catch{}
  $('resultDesc').textContent=(trip===-1?'순환 작전':zoneNames[zone])+'  ·  WAVE '+pad(stage)+' / '+pad(operation.length)+'\n'+pilot.name+'  ·  '+levels[difficulty]+'  ·  '+s.kills+'기 격파  ·  치명타 '+s.critCount+'회  ·  붕괴 '+s.breaks+'회  ·  '+timeLabel(clock)+'\n점수 '+s.score.toLocaleString()+'   /   최고 기록 '+best.toLocaleString();
+ if(s.partBreaks||ruins?.count)$('resultDesc').textContent+='\n'+[s.partBreaks&&'부위 파손 '+s.partBreaks+'회',ruins?.count&&'건물 붕괴 '+ruins.count+'동'].filter(Boolean).join('  ·  ');
  if(s.run){
    const run=s.run;
    $('resultDesc').textContent+='\n'+pilot.frame+' LV.'+pilot.level+(run.level>pilot.level?' → '+run.level:'')+(run.bosses?'  ·  보스 '+run.bosses+'기':'')+'  ·  +'+run.xp+' XP'+(run.bonus?' (추가 '+run.bonus+' 포함)':'')+'  ·  +'+run.credits+' CR'

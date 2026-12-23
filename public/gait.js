@@ -7,7 +7,7 @@ const ease=x=>{x=sat(x);return x*x*(3-2*x)};
 const localGoal=new Vector3(),base=new Quaternion(),target=new Quaternion(),axle=new Quaternion();
 const right=new Vector3(1,0,0),up=new Vector3(0,1,0),front=new Vector3(0,0,1);
 const desiredNormal=new Vector3(),socketNormal=new Vector3();
-const foot=()=>({goal:new Vector3(),lift:0,yaw:0,pitch:0});
+const foot=()=>({goal:new Vector3(),lift:0,yaw:0,pitch:0,pivot:0,clear:0});
 
 // Measure the swept displacement after collision resolution. Forward is +Z in
 // the frame, irrespective of the camera or the current lock-on direction.
@@ -58,7 +58,7 @@ export function sampleGait(unit,q,dt,previous,grounded,velocity,crossover=false)
  const cycle=2*PI*g.phase,effort=min(1,speed/11);
  const wave=sin(cycle)*g.lead;
  g.pump=(wave*ahead+.48*cross*g.lead*cos(cycle))*g.weight;
- g.sway=-wave*(.064+.047*abs(across))*(1-.76*cross)*g.weight;
+ g.sway=-wave*(.064+.049*effort*abs(ahead)+.047*abs(across))*(1-.76*cross)*g.weight;
  g.lean=across*(.017+.031*effort)*g.weight;
  const span=mix(max(.71,.447+(min(half,reach)+.124)*abs(across)),.78,cross);
  const lane=turn*(1.25-.62*ahead),nx=cos(lane),nz=-sin(lane);
@@ -119,9 +119,18 @@ function place(h,b,step,w,settle,spread,stagger,pelvis){
  foot.x=mix(h.position.x+d.x+f.x+side*(.275+spread),foot.x,settle);
  foot.y*=settle;
  foot.z=mix(.06+side*stagger,foot.z,settle);
+ // During an in-place turn the support boot rotates against the
+ // chassis. The other boot clears the ground to take the next load.
+ const pivot=step.pivot||0;
+ if(pivot||step.clear){
+   const x=foot.x,z=foot.z;
+   foot.x=x*cos(pivot)+z*sin(pivot);
+   foot.z=z*cos(pivot)-x*sin(pivot);
+   foot.y+=step.clear
+ }
  foot.y+=y0;
  foot.sub(b.position).applyQuaternion(base.copy(b.quaternion).invert()).sub(h.position);
- const yaw=mix(side*.52*spread,step.yaw,settle),plane=yaw-pelvis,cy=cos(plane),sy=sin(plane);
+ const yaw=mix(side*.52*spread,step.yaw,settle)+pivot,plane=yaw-pelvis,cy=cos(plane),sy=sin(plane);
  const x=foot.x*cy-foot.z*sy,z=foot.z*cy+foot.x*sy;
  const x0=(d.x+f.x)*h.scale.x,y=sqrt(max(.001,x*x+foot.y*foot.y-x0*x0));
  const roll=atan2(x,-foot.y)-atan2(x0,y);
@@ -165,11 +174,11 @@ function place(h,b,step,w,settle,spread,stagger,pelvis){
  target.premultiply(base.copy(k.quaternion).invert());
  ankle.quaternion.slerp(target,w)
 }
-export function plantGait(u,g,control=1,free=false,spread=0,stagger=0,stance=g.weight){
+export function plantGait(u,g,control=1,free=false,spread=0,stagger=0,stance=g.weight,twist=0){
  const w=free?control:g.weight*control;
  // The waist is a bearing. Cancel its turn at the chest so targeting,
  // sword reach and the camera stay on the original lock-on heading.
- const pelvis=(g.turn||0)*stance*control;
+ const pelvis=(g.turn||0)*stance*control+twist;
  if(pelvis){
    u.body.quaternion.multiply(axle.setFromAxisAngle(up,pelvis));
    u.torso.quaternion.premultiply(axle.invert());

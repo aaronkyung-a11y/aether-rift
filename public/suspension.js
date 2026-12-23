@@ -20,7 +20,7 @@ export function clearance(mesh,suit=false){
 function initial(y,yaw){
  return {events:{...idle},yaw,turn:0,peak:y,down:0,grounded:true,airTime:0,
    boost:0,thrust:0,fastX:0,fastZ:0,slowX:0,slowZ:0,lastX:0,lastZ:0,
-   grip:0,peakX:0,peakZ:0,age:1,delay:0,strike:0,settle:1,braking:0,skid:1}
+   spin:0,phase:0,catchX:0,catchZ:0,grip:0,peakX:0,peakZ:0,age:1,delay:0,strike:0,settle:1,braking:0,skid:1}
 }
 export function motionEvents(q){return q?.suspension?.events||idle}
 
@@ -78,6 +78,7 @@ export function sampleLoad(mesh,q,dt,previous,height,rate,index,boost,ignore){
    const projection=(vx*r.peakX+vz*r.peakZ)/(r.grip||1);
    if(r.grip>rate*.6&&projection<.51*r.grip&&r.age<.175){
      ev.vx=r.peakX;ev.vz=r.peakZ;
+     r.catchX=r.peakX/r.grip;r.catchZ=r.peakZ/r.grip;
      r.braking=ev.brake=unit((r.grip-.16*rate)/rate*(.61+.35*m));
      r.skid=0;r.delay=.21;r.grip=0;
    }else if(r.age>=.175||speed>=r.grip*.975){
@@ -89,6 +90,26 @@ export function sampleLoad(mesh,q,dt,previous,height,rate,index,boost,ignore){
  r.x=bound((cos(a)*fx-sin(a)*fz)*2.5,1);
  r.z=bound((sin(a)*fx+cos(a)*fz)*2.5,1);
  r.turnLoad=active?r.turn:0;
+ // Only step a pivot when the feet are no longer striding. Integrate the
+ // wrapped angle rather than absolute yaw so crossing ±π is continuous.
+ // Discard a hard lock snap or a teleport as a source of angular velocity.
+ const turning=active&&index>=0&&dt>0&&abs(signed)<.62;
+ r.spin+=((turning?bound(signed/dt,9):0)-r.spin)*(1-exp(-dt*17/m));
+ const pivot=turning?ramp((abs(r.spin)-.7)/3.4)*(1-g.weight)**2:0;
+ if(pivot>0)r.phase=(r.phase+dt*min(3.15,.95+.39*abs(r.spin)))%1;
+ else r.phase=0;
+ const cycle=r.phase*2*Math.PI;
+ r.transfer=-sin(cycle)*pivot;r.pivot=pivot;
+ for(let i=0;i<2;i++){
+   const leg=g.feet[i],d=i?1:-1;
+   // Counter-rotate through the stance half-cycle and come forward
+   // again while unloaded. The outside foot leads on the next half-turn.
+   leg.pivot=pivot*d*cos(cycle)*bound(-.088*r.spin,.41);
+   leg.clear=max(0,d*sin(cycle))**2*pivot*.235;
+ }
+ r.stopX=cos(a)*r.catchX-sin(a)*r.catchZ;
+ r.stopZ=sin(a)*r.catchX+cos(a)*r.catchZ;
+ r.pilot=index>=0;
  r.catch=r.strike*damped(r.settle/(.094*m));
  r.brake=r.braking*damped(r.skid/(.102*m));
  // Extend the legs just before touchdown. During a ground skim, speed
@@ -110,17 +131,47 @@ export function sampleLoad(mesh,q,dt,previous,height,rate,index,boost,ignore){
 export function suspension(u,r,attenuation=1){
  const b=u.body,h=u.legs[0].position.y;
  const strength=attenuation*r.mass;
- const press=strength*(.445*r.catch+.125*r.brake+.048*(r.x*r.x+r.z*r.z));
+ // After the legs reach peak compression the springs push the hull
+ // back up, then the secondary dampers arrest the return. Never pull
+ // the stance boots above ground just to sell a stronger impact.
+ const t=r.settle/r.mass;
+ const rebound=r.strike*(ramp((t-.118)/.141)-ramp((t-.259)/.166));
+ const second=r.strike*(ramp((t-.291)/.096)-ramp((t-.387)/.203));
+ const press=strength*(max(0,.445*r.catch-.11*rebound+.043*second)+.169*r.brake+
+   .048*(r.x*r.x+r.z*r.z)+.082*r.pivot);
  const pitch=strength*(.089*r.catch-.051*r.z);
  const roll=strength*.044*r.x;
  b.position.y-=press;
  b.position.z+=.165*strength*r.z-h*sin(pitch);
  b.position.x+=.152*strength*r.x+h*(sin(b.rotation.z+roll)-sin(b.rotation.z));
  b.rotation.x+=pitch;b.rotation.z+=roll;b.rotation.y+=.47*r.turnLoad*attenuation;
- u.torso.rotation.x+=strength*(.145*r.catch+.070*r.brake-.061*r.z);
+ u.torso.rotation.x+=strength*(.145*r.catch+.070*r.brake*(r.pilot?r.stopZ:1)-.061*r.z);
  u.torso.rotation.z+=strength*.061*r.x;
  u.torso.rotation.y+=.39*r.turnLoad*attenuation;
- u.neck.rotation.x-=strength*(.156*r.catch+.04*r.brake-.07*r.z);
+ u.neck.rotation.x-=strength*(.156*r.catch+.04*r.brake*(r.pilot?r.stopZ:1)-.07*r.z);
  u.neck.rotation.z-=strength*.068*r.x;
  u.neck.rotation.y-=.74*r.turnLoad*attenuation;
+ if(!r.pilot||!strength)return;
+
+ // A stop loads the leading leg, then the shoulder and finally the
+ // backpack. The head counter-steers and the bores are solved afterwards.
+ const drag=r.braking*damped(max(0,r.skid/r.mass-.044)/.118);
+ const pitchLoad=r.stopZ*drag,sideLoad=r.stopX*drag;
+ const trail=r.strike*damped(max(0,t-.036)/.131)-.67*rebound;
+ const transfer=r.transfer*attenuation;
+ b.position.x+=.115*transfer+.108*strength*r.brake*r.stopX;
+ b.position.z+=.125*strength*r.brake*r.stopZ;
+ u.torso.rotation.z-=strength*(.148*sideLoad+.07*transfer);
+ u.torso.rotation.x+=strength*(.173*pitchLoad+.091*trail-.102*rebound);
+ u.neck.rotation.x-=strength*(.13*pitchLoad+.067*trail-.082*rebound);
+ u.neck.rotation.z+=strength*(.095*sideLoad+.058*transfer);
+ for(let i=0;i<2;i++){
+   const d=i?1:-1,arm=u.arms[i],wing=u.wings[i];
+   arm.rotation.x+=strength*(-.23*pitchLoad+.19*trail-.084*rebound);
+   arm.rotation.z+=strength*(.153*sideLoad+d*.19*trail);
+   arm.userData.elbow.rotation.x-=strength*(.135*trail+.08*drag);
+   wing.rotation.x+=strength*(-.194*trail+.135*pitchLoad);
+   wing.rotation.z+=strength*(d*(.28*trail-.123*rebound)+.12*sideLoad);
+   wing.rotation.y+=attenuation*(.87*r.turnLoad+d*.122*drag);
+ }
 }
