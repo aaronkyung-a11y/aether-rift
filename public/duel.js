@@ -1,4 +1,5 @@
 import {peer} from './peer.js';
+import {duelSpec,duelArmour,launchClock,inviteLink,inviteCode} from './duel-rules.js';
 const $=id=>document.getElementById(id);
 import {zoneNames as maps} from './operations.js';
 const errors={
@@ -26,39 +27,57 @@ function withdraw(auth){
  const body=JSON.stringify({action:'leave',...auth});
  fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true}).catch(()=>{});
 }
-export function lobby({pilots,preload,enterField,exitField}){
+export function lobby({pilots,select,preload,enterField,exitField}){
+ const roster=pilots.map(duelSpec);
  const panel=document.createElement('section');
  panel.id='duelLobby';panel.hidden=true;panel.setAttribute('role','dialog');
  panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby','duelTitle');
  panel.innerHTML=`
  <div class="briefing">
- <header><h2 id="duelTitle">1:1 대전</h2><span class="dvtag">ONLINE DUEL</span>
+ <header><h2 id="duelTitle">1:1 대전</h2><span class="dvtag">기본 장비 · 성장 효과 제외</span>
  <button id="duelClose" aria-label="방 나가기"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 5 14 14M5 19 19 5"/></svg></button></header>
+ <div id="duelRoster" role="group" aria-label="대전 파일럿 선택"></div>
  <div class="dvplayers">
  <div class="dvcard"><i class="dvart"></i><div class="dvname"><small>YOU</small><b></b><span></span></div></div>
  <div class="dvcard"><i class="dvart"></i><div class="dvname"><small>RIVAL</small><b></b><span></span></div></div>
  </div>
- <div class="dvstatus"><b id="duelMap"></b><span>상대 기체를 격파하세요. 5분이 지나면 남은 체력 비율로 승부를 가립니다.</span></div>
+ <div class="dvstatus"><b id="duelMap"></b><span>상대 격파 또는 5분 후 남은 장갑 비율로 승부</span></div>
+ <div class="dvrules">치명타 확률을 평균 피해로 환산합니다. 두 기체가 연결되면 공격이 유효해집니다.</div>
  <footer id="duelSetup">
  <button class="dvprimary" id="duelHost">방 만들기</button>
  <form class="dvform" id="duelForm"><input type="text" id="duelInput" maxlength="6" aria-label="방 코드" placeholder="방 코드 6자리" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="join">
  <button id="duelJoin" type="submit">참가하기</button></form>
  </footer>
  <footer id="duelRoom" hidden><b id="duelCode"></b><span id="duelProgress" class="dvprogress" role="status"></span>
- <button id="duelCopy" class="dvprimary">코드 복사</button></footer>
+ <button id="duelCopy">코드 복사</button>
+ <button id="duelInvite" class="dvprimary">초대 링크 복사</button></footer>
+ <input id="duelShareText" readonly hidden aria-label="복사할 초대 링크">
  <p id="duelError" role="alert" hidden></p>
  </div>`;
  $('game').append(panel);
  const menu=$('menu'),input=$('duelInput'),copy=$('duelCopy'),progress=$('duelProgress');
- const controls=[$('duelHost'),$('duelJoin'),input];
+ const invite=$('duelInvite'),shareText=$('duelShareText');
+ let invitation=inviteCode(location.hash);
+ const choices=roster.map((p,id)=>{
+   const button=document.createElement('button');
+   button.innerHTML='<i aria-hidden="true" class="face '+p.id+'"></i>'+p.name;
+   button.onclick=()=>{
+     if(current||input.disabled)return;
+     pilot=id;select(pilot);card(0,id)
+   };
+   $('duelRoster').append(button);
+   return button
+ });
+ const controls=[$('duelHost'),$('duelJoin'),input,...choices];
  let pilot,map,current=null,attempt=0;
  function card(side,id){
-   const el=panel.querySelectorAll('.dvcard')[side],p=pilots[id];
+   const el=panel.querySelectorAll('.dvcard')[side],p=roster[id];
+   if(side===0)choices.forEach((el,i)=>el.setAttribute('aria-pressed',String(id===i)));
    el.classList.toggle('dvunknown',!p);
    el.querySelector('i').className='dvart '+(p?'face '+p.id:'');
    el.querySelector('i').textContent=p?'':'?';
-   el.querySelector('b').textContent=p?.name||'상대 대기 중';
-   el.querySelector('span').textContent=p?.frame||'미접속';
+   el.querySelector('b').textContent=p?p.name+' · '+p.frame:'상대 대기 중';
+   el.querySelector('span').textContent=p?p.gun+' · 장갑 '+duelArmour[id].toLocaleString('ko-KR'):'친구가 참가하면 표시';
  }
  function message(code){
    $('duelError').hidden=!code;
@@ -67,7 +86,8 @@ export function lobby({pilots,preload,enterField,exitField}){
  function busy(on){controls.forEach(el=>el.disabled=on)}
  function setup(err){
    busy(false);card(0,pilot);card(1,null);
-   $('duelSetup').hidden=false;$('duelRoom').hidden=true;
+   $('duelRoster').hidden=$('duelSetup').hidden=false;$('duelRoom').hidden=true;
+   shareText.hidden=true;shareText.value='';
    $('duelMap').textContent='개설 전장 · '+maps[map];message(err);
    if(!panel.hidden)$('duelHost').focus({preventScroll:true});
  }
@@ -77,11 +97,23 @@ export function lobby({pilots,preload,enterField,exitField}){
    panel.hidden=true;menu.inert=false;$('duelOpen').focus({preventScroll:true});
  }
  $('duelClose').onclick=cancel;
- copy.onclick=async()=>{
-   if(!current)return;
-   try{await navigator.clipboard.writeText(current.auth.code);copy.textContent='복사 완료'}
-   catch{const r=document.createRange();r.selectNodeContents($('duelCode'));const s=window.getSelection();s.removeAllRanges();s.addRange(r);copy.textContent='직접 복사'}
- };
+ function copyFromRoom(button,makeText){
+   button.onclick=async()=>{
+     const room=current;if(!room||button.hidden)return;
+     const text=makeText(room.auth.code);
+     shareText.hidden=true;
+     try{
+       await navigator.clipboard.writeText(text);
+       if(room===current&&!button.hidden)button.textContent=button===copy?'코드 복사됨':'링크 복사됨'
+     }catch{
+       if(room!==current||button.hidden)return;
+       shareText.value=text;shareText.hidden=false;shareText.focus();shareText.select();
+       button.textContent='직접 복사'
+     }
+   }
+ }
+ copyFromRoom(copy,code=>code);
+ copyFromRoom(invite,code=>inviteLink(location.href,code));
  input.oninput=()=>{input.value=cleanCode(input.value);message()};
  window.addEventListener('keydown',ev=>{
    if(panel.hidden)return;
@@ -111,9 +143,10 @@ export function lobby({pilots,preload,enterField,exitField}){
      const info=await post(action==='create'?{action,pilot,map}:{action,pilot,code});
      if(ticket!==attempt){withdraw({token:info.token,code:info.code});return}
      current=channel(info,game);
-     $('duelSetup').hidden=true;$('duelRoom').hidden=false;
+     $('duelRoster').hidden=$('duelSetup').hidden=true;$('duelRoom').hidden=false;
      $('duelCode').textContent=info.code;
-     copy.hidden=false;copy.textContent='코드 복사';progress.textContent='친구에게 코드를 알려 주세요';
+     copy.hidden=invite.hidden=false;copy.textContent='코드 복사';invite.textContent='초대 링크 복사';
+     progress.textContent='친구 참가 대기 중';
      $('duelClose').focus({preventScroll:true});
      current.update(info,before);
    }catch(e){if(ticket===attempt){current?.stop(true);setup(e.message)}}
@@ -122,7 +155,7 @@ export function lobby({pilots,preload,enterField,exitField}){
    const {slot,code,token}=info,auth={code,token},other=1-slot;
    let running=false,stopped=false,rival=null,seq=0,pose=null,damage=0,pending=null,lastPose=null;
    let next,launchAt,countdown,packetTime=performance.now(),sentSignal=null,gotSignal=false;
-   const link=peer(slot,applyPose);
+   const link=peer(slot,applyPose),clock=launchClock();
    function applyPose(p){
      if(stopped||!p||!Number.isFinite(p.n)||(lastPose&&lastPose.n>=p.n))return;
      lastPose=p;if(running)game.receiveDuel(p);
@@ -144,8 +177,8 @@ export function lobby({pilots,preload,enterField,exitField}){
      enterField();
      try{
        running=true;
-       game.start(pilots[pilot],pilot,1,info.map,{
-         slot,rival:pilots[rival],
+       game.start(roster[pilot],pilot,1,info.map,{
+         slot,rival:roster[rival],started:clock.started,waitForRival:true,
          snapshot(value){if(!stopped){pose=value;link.send(value)}},
          hit(amount){if(!stopped&&Number.isFinite(amount))damage+=Math.max(0,Math.round(amount))},
          leave:()=>stop(true)
@@ -166,13 +199,15 @@ export function lobby({pilots,preload,enterField,exitField}){
        game.healthDuel(data.hp[slot],data.hp[other],result,data.reason);return;
      }
      if(data.signal&&!gotSignal){gotSignal=true;link.accept(data.signal)}
-     if(data.startAt&&rival===null){
-       rival=data.pilots[other];card(1,rival);copy.hidden=true;
-       $('duelMap').textContent='전장 · '+maps[data.map];
-       const wait=Math.max(0,data.startAt-data.now-Math.min(900,(packetTime-before)/2));
-       const at=performance.now()+wait;
-       const tick=()=>{progress.textContent=Math.max(1,Math.ceil((at-performance.now())/1000))+'초 뒤 출격'};
-       tick();countdown=setInterval(tick,100);launchAt=setTimeout(start,wait);
+     if(data.startAt&&!running&&clock.sample(data.startAt,data.now,before,packetTime)){
+       if(rival===null){
+         rival=data.pilots[other];card(1,rival);copy.hidden=invite.hidden=shareText.hidden=true;
+         $('duelMap').textContent='전장 · '+maps[data.map];
+         const tick=()=>{progress.textContent=Math.max(1,Math.ceil((clock.started-performance.now())/1000))+'초 뒤 출격'};
+         tick();countdown=setInterval(tick,100)
+       }
+       clearTimeout(launchAt);
+       launchAt=setTimeout(start,Math.max(0,clock.started-performance.now()))
      }
      applyPose(data.pose);
      if(running)game.healthDuel(data.hp[slot],data.hp[other]);
@@ -209,6 +244,11 @@ export function lobby({pilots,preload,enterField,exitField}){
  }
  return {open(id,region){
    pilot=id;map=region>=0?region:3;
-   menu.inert=true;panel.hidden=false;input.value='';setup(navigator.onLine?'':'offline');
+   menu.inert=true;panel.hidden=false;input.value=invitation;setup(navigator.onLine?'':'offline');
+   if(invitation){
+     invitation='';
+     $('duelMap').textContent='친구 초대 · 방장 전장 적용';
+     $('duelJoin').focus({preventScroll:true})
+   }
  }};
 }

@@ -1,9 +1,9 @@
+import { duelArmour as armour } from '../public/duel-rules.js';
 import { FIELD_RADIUS, inField } from '../public/field.js';
 /** Short-lived two-player rooms. Clients simulate movement and hit detection.
  * D1 arbitrates squad membership, the battle clock, damage budgets and results.
  * Tokens never travel to a rival and only their digests persist in storage.
  */
-const armour = [6360, 8940, 5910, 7440];
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const WAIT = 600_000;
 const LOBBY_IDLE = 45_000;

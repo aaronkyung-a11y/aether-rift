@@ -1,4 +1,4 @@
-import {career,fit,configure,levels,weapons,parts,isTemporary} from './career.js';
+import {career,fit,configure,levels,levelOf,catchUp,bonusPerLevel,weapons,parts,isTemporary} from './career.js';
 
 // Hardpoints and equipment use the same 32-unit blueprint scale.
 const shapes={
@@ -36,7 +36,12 @@ function stat(label,old,next){
 export function makeWorkshop($,pilots,select,launch,sound){
  const panel=$('workshop'),apply=$('benchApply'),info=$('benchNotice');
  let id,part,weapon,timed,data,guns;
- const roster=buttons($('benchRoster'),pilots,p=>'<i class="face '+p.id+'"></i><span>'+p.name+'</span>',i=>{
+ const growth=document.createElement('div'),gapText=document.createElement('span'),xpText=document.createElement('strong');
+ growth.className='benchGrowth';
+ growth.setAttribute('aria-live','polite');
+ growth.append(gapText,xpText);
+ $('benchRoster').before(growth);
+ const roster=buttons($('benchRoster'),pilots,p=>'<i class="face '+p.id+'"></i><span>'+p.name+'</span><b aria-hidden="true"></b>',i=>{
    sound();if(i!==id)pick(i)
  });
  const option=o=>symbol(o.icon)+'<span>'+o.name+'<small>'+(o.type||o.detail)+'</small></span><em></em>';
@@ -60,6 +65,16 @@ export function makeWorkshop($,pilots,select,launch,sound){
    $('benchFrame').textContent=p.frame+'  /  LV.'+active.level;
    $('benchXP').textContent=next?frame.xp+' / '+next+' XP':'MAX LEVEL';
    $('benchGauge').style.width=(next?(frame.xp-base)/(next-base)*100:100)+'%';
+   const {gap,percent}=catchUp(data.frames,id);
+   gapText.textContent=timed?'60초 격파전은 XP·CR 미지급':gap?'최고 기체보다 '+gap+'레벨 낮음':'낮은 기체는 1레벨 차이당 XP +'+bonusPerLevel+'%';
+   xpText.textContent=!timed&&gap?'XP +'+percent+'%':'';
+   growth.classList.toggle('boosted',!timed&&gap>0);
+   roster.forEach((el,i)=>{
+     const level=levelOf(data.frames[i].xp),boost=timed?0:catchUp(data.frames,i).percent;
+     el.lastElementChild.textContent='LV.'+level;
+     el.classList.toggle('boosted',boost>0);
+     el.setAttribute('aria-description',level+'레벨'+(boost?' · 추가 경험치 '+boost+'%':''))
+   });
    $('benchCash').textContent=data.credits.toLocaleString()+' CR';
    $('benchRate').textContent=timed?'60초 격파전은 기본 장비로 출격':'싱글 작전 전용';
    highlight(guns,weapon);highlight(modules,part);

@@ -1,0 +1,103 @@
+#missionsOpen,#mapMissions{
+ display:flex;align-items:center;justify-content:center;gap:.55em;background:linear-gradient(110deg,#0c2636f5,#071623e6);
+ border:1px solid #83dfeeae;border-left:3px solid #78f4ff;font-weight:800;color:#fff;
+ font-size:clamp(12px,min(var(--sw)*.018,var(--sh)*.032),18px);padding:0 .9em;height:max(34px,2.85em)
+}
+#missionsOpen{position:absolute;bottom:calc(100% + .72em);right:0;box-shadow:0 4px 16px #03122555}
+#missionsOpen svg,#missions svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;width:1.45em;height:1.45em}
+#missionsOpen b,#missionsOpen svg{color:#90f7ff}
+#mapMissions{margin-left:auto;margin-right:1em;min-height:30px;height:2.3em}
+#missionsOpen:hover,#mapMissions:hover{background:#154157}
+#missions{
+ position:absolute;inset:0;z-index:21;display:grid;grid-template-columns:47% 53%;
+ background:#060e19;color:#fff;container:ops / size;isolation:isolate;
+ --sz:min(calc(var(--sh)*.01),calc(var(--sw)*.0064),10px);
+ --tiny:clamp(10px,calc(var(--sz)*2.45),16px);
+ --normal:clamp(12px,calc(var(--sz)*3),20px);
+ --heading:clamp(14px,calc(var(--sz)*3.75),27px);
+ --aqua:#85f3ff;--orange:#ffac5b;--smoke:#b4cadd;
+ --gap:clamp(5px,calc(var(--sz)*1.42),16px);
+ --top:max(4cqh,env(safe-area-inset-top));--bottom:max(4.6cqh,env(safe-area-inset-bottom));
+ font-size:var(--normal);word-break:keep-all
+}
+.ordersList{
+ min-height:0;display:flex;flex-direction:column;gap:calc(var(--gap)*1.6);overflow:auto;
+ background:linear-gradient(125deg,#142739,#08121e 58%,#060f18);border-right:1px solid #95bcd94d;
+ padding:var(--top) 5% var(--bottom) max(6%,env(safe-area-inset-left))
+}
+.turned .ordersList{padding-left:max(6%,env(safe-area-inset-top))}
+#missions header,.orderCard div,.briefLead,.briefLine,.briefRecord,.briefControls{display:flex;align-items:center;justify-content:space-between}
+#missions h2{margin:0;font-size:clamp(18px,5.2cqh,36px);letter-spacing:-.04em;line-height:1.17}
+#ordersClose{
+ display:grid;place-items:center;margin-right:1em;background:#102235aa;border:1px solid #7491a9a1;
+ width:max(32px,5.8cqh);height:max(32px,5.8cqh);max-width:56px;max-height:56px
+}
+#ordersTotal{margin-left:auto;font-weight:800;color:#ffbf65;font-variant-numeric:tabular-nums}
+#ordersGrid{display:grid;grid-template:repeat(4,minmax(52px,1fr)) / repeat(2,minmax(0,1fr));flex:1;gap:var(--gap)}
+#missions button{touch-action:manipulation}
+.orderCard{
+ text-align:left;position:relative;isolation:isolate;padding:clamp(5px,1.65cqh,18px) clamp(7px,1.16cqw,24px);
+ border:1px solid #adcee55c;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;
+ background:#0b1827 var(--photo) center 47% / cover;line-height:1.16;text-shadow:0 2px 4px #020918
+}
+.orderCard::before{content:"";position:absolute;inset:0;background:linear-gradient(15deg,#040b16fa,#07111ec9 36%,#05101a0a 79%),linear-gradient(180deg,#02091b91,transparent 49%);z-index:-1}
+.orderCard[aria-pressed=true]{border-color:#83f8ff;box-shadow:inset 0 0 0 1px var(--aqua)}
+.orderCard[aria-pressed=true]::before{border-left:3px solid var(--aqua);background:linear-gradient(24deg,#003d59f5,#052837c4 34%,#13264011 76%),linear-gradient(#01233982,transparent)}
+.orderCard:hover,#missions button:focus-visible{border-color:white;outline:1px solid white;outline-offset:1px}
+#missions button:focus:not(:focus-visible){outline:none}
+.orderCard div{width:100%;margin-bottom:auto;font-size:var(--tiny);font-weight:900;color:#e8f8ff}
+.orderCard[aria-pressed=true] div,.orderCard[aria-pressed=true] b{color:var(--aqua)}
+.orderCard span{font:italic 900 1.1em Ar,sans-serif}
+.orderCard.cleared span{font:800 1em Arial,sans-serif;color:#ffcf79}
+.orderCard small{color:#d8e6f2;font-size:var(--tiny);margin-bottom:.24em;font-weight:600}
+.orderCard b{font-size:var(--heading);letter-spacing:-.035em}
+#brief{position:relative;isolation:isolate;display:flex;align-items:end;overflow:auto;background:#06111e}
+.briefPhoto{position:absolute;inset:0 0 32%;z-index:-1;background:linear-gradient(0deg,#06111e 1%,#06111e9e 42%,transparent 79%),var(--photo) 48% 42% / cover}
+.briefPhoto:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(transparent 0 4px,#10253e16 4px 5px)}
+.briefBody{padding:var(--top) max(6%,env(safe-area-inset-right)) var(--bottom) 6%;width:100%}
+.turned .briefBody{padding-right:max(6%,env(safe-area-inset-bottom))}
+.briefLead{font-weight:800;color:var(--aqua);letter-spacing:.035em;text-shadow:0 2px 4px #020918}
+.briefLead span{color:white;border:1px solid #a9c4da8c;padding:.25em .8em;background:#05111eab}
+.briefLine{margin:1.35cqh 0 1.9cqh}
+#missions #briefName{font-size:clamp(22px,min(6.8cqh,4cqw),60px);text-shadow:0 3px 12px #031628}
+#briefStars{font-size:var(--heading);letter-spacing:.08em;color:#ffc87a}
+#briefTask{line-height:1.6;min-height:4.2em;color:#e3edf7;font-weight:500}
+#briefGoals{display:flex;justify-content:space-between;gap:.4em;color:#ecf4ff;font-size:var(--tiny);padding:2.3cqh 0;border-block:1px solid #a3c4d941;white-space:nowrap}
+#briefGoals span::before{content:"★";color:#ffc065;margin-right:.34em}
+.briefRecord{margin:2.45cqh 0 3.7cqh;font-size:var(--tiny);color:var(--smoke)}
+#briefPay{color:var(--aqua);font-size:1.1em;white-space:nowrap}
+.briefControls{gap:var(--gap);height:clamp(36px,9cqh,74px)}
+.briefControls button{
+ height:100%;padding:0 .7em;display:flex;align-items:center;justify-content:center;gap:.42em;
+ font-size:var(--normal);white-space:nowrap;font-weight:800;border:1px solid #7291aa9c;background:#13273b
+}
+#briefPilot{padding-left:0;overflow:hidden;flex:1.5}
+#briefFace{display:block;width:min(4.1cqw,7.5cqh);height:100%;margin-right:auto}
+#briefLevel{flex:.8}
+#briefPilot::after,#briefLevel::after{content:"";width:.4em;height:.4em;border-top:2px solid currentColor;border-right:2px solid currentColor;transform:rotate(45deg);color:#add8ef}
+#briefGo{
+ border:0;background:linear-gradient(110deg,#ffaf57,#ff6328);color:#170f09;font-size:var(--heading);flex:1.7;
+ clip-path:polygon(.65em 0,100% 0,100% calc(100% - .65em),calc(100% - .65em) 100%,0 100%,0 .65em)
+}
+#briefGo:focus-visible{box-shadow:inset 0 0 0 4px #fff}
+.briefControls button:hover,#ordersClose:hover{filter:brightness(1.27)}
+@container ops (max-aspect-ratio: 3/2){
+ #briefTask{min-height:5.5em}
+ #briefGo{padding:0 .55em}
+ #briefLevel{flex:1}
+ #briefFace{display:none}
+ #briefPilot{padding-left:.55em}
+ #briefGoals{flex-wrap:wrap}
+}
+@container ops (max-width: 700px){
+ #briefFace{display:none}
+ #briefPilot{padding-left:.4em}
+ #briefLevel,#briefPilot,#briefGo{padding-inline:.42em;gap:.32em}
+ #briefGoals{flex-wrap:wrap}
+ .briefRecord{gap:.3em}
+}
+@container ops (max-height: 370px){
+ .orderCard small{margin-bottom:.1em}
+ #briefTask{min-height:3.8em;line-height:1.48}
+ #briefGoals{padding:1.7cqh 0}
+}

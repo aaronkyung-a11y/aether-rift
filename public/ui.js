@@ -1,3 +1,4 @@
+import {missionBoard} from './mission-board.js';
 import {makeWorkshop} from './workshop.js';
 import {career,configure} from './career.js';
 import {TRAINING,drills} from './chain.js';
@@ -30,6 +31,7 @@ const skillViews=keys.map(key=>{
 function chooseLevel(i){
  difficulty=(i+levels.length)%levels.length;
  levels.forEach((b,j)=>b.setAttribute('aria-pressed',String(difficulty===j)));
+ board.count();
  audio.sfx('ui');
 }
 levels.forEach((b,i)=>b.onclick=()=>chooseLevel(i));
@@ -181,14 +183,14 @@ function chooseMap(node){
 }
 regions.forEach(node=>node.onclick=()=>{chooseMap(node);showMap(false)});
 let bundle;function preload(){return bundle??=import('./game.js').catch(e=>{bundle=null;console.error(e);return null})}
-async function launch(training=false,drill=1){
+async function launch(training=false,drill=1,special=null){
  if(loading||$('menu').hidden||!$('guide').hidden)return;
  stopDemo();loading=true;audio.start();enterField();$('hint').textContent='';$('menu').inert=true;$('start').style.filter='brightness(1.25)';
  const timer=setTimeout(()=>$('hint').textContent='전투 장갑 준비 중…',200);
  try{const mod=await preload();if(!mod)throw Error('3D initialization failed');await mod.ready;if(training==='impact')mod.startImpact(pilots[selected],selected);
  else if(training==='cover')mod.startCover(pilots[2]);
  else if(['range','sound','alert'].includes(training)){practiceAudioLabel();mod.startRange(pilots[2],training==='alert'?'alert':training==='sound')}
- else mod.start(pilots[selected],selected,difficulty,training===true?TRAINING:region,null,drill,true);
+ else mod.start(pilots[selected],selected,difficulty,training===true?TRAINING:(special??region),null,drill,true,special!==null);
  $('hint').textContent=''}catch(e){exitField();console.error(e);$('hint').textContent='불러오지 못했어요. 새로고침 후 다시 시도해 주세요.'}finally{loading=false;clearTimeout(timer);$('menu').inert=false;$('start').style.filter=''}
 }
 $('start').onclick=()=>launch();
@@ -214,6 +216,7 @@ $('trainLyra').onclick=()=>{
 };
 addEventListener('pointerdown',()=>{audio.start()},{capture:true,once:true});addEventListener('keydown',e=>{
  if($('menu').hidden||loading||!$('bay').hidden)return;audio.start();
+ if(!$('missions').hidden){if(e.code==='Escape')board.close();return}
  if(!$('workshop').hidden){if(e.code==='Escape')bench.close();return}
  if(!$('mapView').hidden){if(e.code==='Escape')showMap(false);return}
  if(!$('guide').hidden){if(e.code==='Escape')guide(false);return}
@@ -226,6 +229,10 @@ addEventListener('pointerdown',()=>{audio.start()},{capture:true,once:true});add
  if(e.code==='Enter'&&(document.activeElement===document.body||picks.includes(document.activeElement)||levels[difficulty]===document.activeElement)){e.preventDefault();launch()}
 });
 for(let i=0;i<36;i++){const el=document.createElement('i');el.style.cssText='left:'+Math.random()*100+'%;top:'+(53+Math.random()*56)+'%;--dur:'+(4+Math.random()*6)+'s;--wait:-'+Math.random()*9+'s';$('embers').append(el)}
+const board=missionBoard($,pilots,()=>({selected,difficulty}),select,chooseLevel,zone=>launch(false,1,zone),()=>audio.sfx('ui'));
+$('missionsOpen').onclick=()=>{if(!loading)board.open()};
+$('mapMissions').onclick=()=>{showMap(false);board.open()};
+window.addEventListener('rift-missions',e=>{select(selected);board.open(e.detail)});
 const bench=makeWorkshop($,pilots,select,()=>launch(),()=>audio.sfx('ui'));
 $('workshopOpen').onclick=()=>{if(!loading)bench.open(selected,region===-2)};
 window.addEventListener('rift-return',()=>select(selected));
@@ -252,7 +259,9 @@ const playRoute=/^#play\/(lyra|kael|rhea|sol)(?:\/(district))?$/.exec(window.loc
 const sprintRoute=/^#sprint(?:\/(lyra|kael|rhea|sol))?$/.exec(window.location?.hash||'');
 const switchRoute=window.location?.hash==='#training/lyra/switch';
 const benchRoute=/^#workshop(?:\/(lyra|kael|rhea|sol))?$/.exec(window.location?.hash||'');
-if(benchRoute){
+const missionRoute=/^#missions(?:\/([1-8]))?$/.exec(window.location?.hash||'');
+if(missionRoute)board.open(missionRoute[1]?Number(missionRoute[1])-1:undefined);
+else if(benchRoute){
  if(benchRoute[1])select(pilots.findIndex(p=>p.id===benchRoute[1]));
  bench.open(selected,false)
 }else if(switchRoute||window.location?.hash==='#training/lyra'){
@@ -285,13 +294,20 @@ let duelPanel;
 $('duelOpen').onclick=async()=>{
  if(loading||$('menu').hidden||$('menu').inert)return;
  if(document.documentElement.hasAttribute('data-static-pwa')){
-   location.assign('https://aether-rift-mecha.yellowdonkey129.chatgpt.site/#play/'+pilots[selected].id);
+   location.assign('https://aether-rift-mecha.yellowdonkey129.chatgpt.site/#duel/'+pilots[selected].id+'/'+(region>=0?region:3));
    return
  }
  stopDemo();audio.start();audio.sfx('ui');loading=true;
  try{
-  duelPanel??=(await import('./duel.js')).lobby({pilots,preload,enterField,exitField});
+  duelPanel??=(await import('./duel.js')).lobby({pilots,select,preload,enterField,exitField});
   duelPanel.open(selected,region);
  }catch{$('hint').textContent='대전실을 불러오지 못했어요. 연결을 확인하세요.'}
  finally{loading=false}
 };
+
+const duelRoute=/^#duel\/(lyra|kael|rhea|sol)\/([0-7])$/.exec(window.location?.hash||'');
+if(duelRoute&&!document.documentElement.hasAttribute('data-static-pwa')){
+ select(pilots.findIndex(p=>p.id===duelRoute[1]));
+ chooseMap(fields[Number(duelRoute[2])+1]);
+ $('duelOpen').click()
+}else if(/^#invite\/[A-Z0-9]{6}$/.test(window.location?.hash||'')&&!document.documentElement.hasAttribute('data-static-pwa'))$('duelOpen').click();
