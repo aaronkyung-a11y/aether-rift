@@ -4,7 +4,7 @@
 .tapFullscreen #intro::after{
   content:"화면을 탭하면 전체 화면으로 전환됩니다";pointer-events:none;
   position:absolute;bottom:max(7%,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
-  font-size:clamp(11px,1.65vw,15px);color:#505969;font-weight:650;white-space:nowrap
+  font-size:clamp(11px,1.65vw,15px);color:#aeb7c6;font-weight:650;white-space:nowrap
 }
 #game:is(.tapFullscreen,.retryFullscreen) #full{
   position:relative;overflow:visible;border-color:#84edf9;color:#9df4ff

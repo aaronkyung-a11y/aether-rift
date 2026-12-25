@@ -1,0 +1,26 @@
+/* Keep every title and launch control out of focus order until the logo ends. */
+#game.booting, #intro { background:#000 }
+#game.booting > :not(#intro) { display:none!important }
+#intro {
+  position:absolute;inset:0;z-index:999;overflow:hidden;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  touch-action:none
+}
+/* 5001 games: in .9s, hold 1.4s, out .8s on black. Only opacity changes, so
+   it also runs under reduced motion (the ID outranks any global override). */
+#intro img {
+  position:absolute;inset:0;margin:auto;
+  width:min(78%,calc(var(--sh,100vh) * 1.1),860px);height:auto;
+  aspect-ratio:1414/367;pointer-events:none;
+  animation:logoShow 3.1s ease-in-out .1s both!important
+}
+/* The title is ready underneath: lift the black cover. */
+#intro.lift { pointer-events:none;animation:logoLift .45s ease forwards!important }
+@keyframes logoShow { 0%{opacity:0} 29%{opacity:1} 74%{opacity:1} 100%{opacity:0} }
+@keyframes logoLift { to{opacity:0} }
+#intro button {
+  position:absolute;inset:0;margin:auto;width:max-content;height:44px;
+  padding:0 20px;color:#111;background:#e7fb1d;border:0;border-radius:26px;font-size:14px
+}
+#intro button[hidden] { display:none }
+#intro button:focus-visible { outline-color:#fff }

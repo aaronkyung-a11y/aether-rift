@@ -122,12 +122,12 @@ async function check(root,dir,home){
    }
  }
  online=true;
- names.get(installed).delete(url('aaronk.mp4'));
- const restored=await request('aaronk.mp4','cors',{Range:'bytes=4-12'});
+ names.get(installed).delete(url('battle-score.mp3'));
+ const restored=await request('battle-score.mp3','cors',{Range:'bytes=4-12'});
  assert.equal(restored.status,206);assert.equal((await restored.arrayBuffer()).byteLength,9);
  online=false;
- assert.ok(Buffer.from(await (await request('aaronk.mp4')).arrayBuffer()).equals(load(new URL('aaronk.mp4',dir))));
- for(const name of ['aaronk.mp4','battle-score.mp3']){
+ assert.ok(Buffer.from(await (await request('battle-score.mp3')).arrayBuffer()).equals(load(new URL('battle-score.mp3',dir))));
+ for(const name of ['battle-score.mp3','wreck.mp3']){
    const chunk=await request(name,'cors',{Range:'bytes=12-202'});
    assert.equal(chunk.status,206);
    assert.ok(Buffer.from(await chunk.arrayBuffer()).equals(load(new URL(name,dir)).subarray(12,203)));
